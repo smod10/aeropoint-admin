@@ -1,631 +1,166 @@
-# Hotel Deals and Package Deals Contract (REVISED - Self-Contained)
+# Hotel Deals and Package Deals contract
 
-## KEY CHANGE: Hotel and Package Details Are Embedded in Deals
+## Scope and shared patterns
 
-**Previous approach:** Deals referenced a hotel/package catalog. Admin had to manage hotels and packages separately.
+Hotels and tour packages are self-contained deals, not references to the existing hotel or package catalogs. This is demo-only: no real payment processing, seat holds or production inventory integration. Airline Deals must not be changed. Reuse existing pagination, styling, image-upload and defaults-plus-exceptions patterns where applicable; adapt category-specific fields without changing Airline Deals.
 
-**New approach:** Deals are self-contained. Hotel/package details are embedded directly in each deal. No dependency on separate hotel/package catalog. Hotels and packages exist **only as deals** on the customer website.
+The hotel catalog stays unchanged until Hotel Deals works end to end (admin, customer search, offers slider and booking queue) and the user has committed to Git. Removing it is a final step requiring confirmation. Package management removal is also last, only after an impact check comparable to the hotel impact check and after the replacement works end to end; nothing is removed now.
 
-This aligns with how **Airline Deals** work: they are independent, self-contained offers. No reference to a "flight catalog."
+## Hotel Deal
 
----
+### Self-contained hotel and rooms
 
-## Part 1: Shared Reusable Components and Patterns
+- Embedded hotel name, address or area, star rating, description, check-in and check-out times, house rules and amenities.
+- Amenities: a tick-list of common items (Wi-Fi, pool, parking, breakfast, air conditioning, gym, spa, airport shuttle, etc.) plus an Add other field. Common tick-list values are the customer filter vocabulary; custom amenities are displayed but need not be filter options.
+- A gallery of up to 10 uploaded images, with one cover used on search cards and offers sliders. Compress on upload to about 1200px wide. If browser storage is full, show a clear error and keep the unsaved deal in the editor. If storage becomes problematic in testing, report it before lowering the cap.
+- Each embedded room type has a stable ID, name and maximum guests (adults and children combined); description and bed type are optional. Inventory and prices are per room type, not catalog references.
 
-The following are **reused as-is** from Airline Deals and need no changes:
+### Deal terms and schedule
 
-1. **PaginationControls.tsx**: Existing component for list pagination (Previous/Next arrows, "Page X of Y", rows-per-page dropdown, localStorage persistence)
-2. **Image compression and upload**: Same 2 MB file size limit, compression to ≤1 MB, data URL storage in browser localStorage (demo)
-3. **Status field UI patterns**: Draft → Active/Paused → Expired lifecycle
-4. **Shared form input styles**: `inputClass`, `labelClass`, button styles for consistency
-5. **Schedule with defaults + exceptions**: Same pattern of dateRangeStart/dateRangeEnd, daysOfWeek, exceptions (single-date, date-range, weekday-range), sparse exception storage (never expanded per-day)
-6. **Display order and featured flag**: Both deals have `featured: boolean` and `displayOrder: number`
-7. **Currency field**: Both deal types use `currency: string` (ISO 4217 code, default NGN)
-8. **Search and filter patterns**: Search by title/description, filter by status, reset to page 1 on filter change
+- Deal title, description, percentage off, fixed nightly rate, free nights or bundle; currency; featured flag; display order; sales window and lifecycle status (Draft, Active, Paused, Expired).
+- Per-room-type rates per room per night for each occupancy (single, double, extra adult, child) and meal plan (room only, breakfast, half board, full board). Blank means not offered. Single or double is the base according to adult count, plus the extra-adult rate per adult beyond two and child rate per child. A required blank rate makes that configuration unavailable; total guests cannot exceed the room's maximum.
+- For percentage off, the entered rates are normal rates and the percentage is applied to them. Fixed-rate and bundle deals use the entered nightly rates. Inclusions describe the bundle.
+- For free nights, enter normal nightly rates and specify stay X, pay Y. Apply once per stay by default; an unchecked-by-default **Repeat for every X nights** option enables repetition. Free nights are the cheapest nights in the stay. The preview identifies the rule and shows each night's rate, free nights and the total.
+- Check-in date range, allowed weekdays, minimum and optional maximum nights, booking lead time, and availability date range. Each room type has an explicit default rooms available per night; never infer zero for an unspecified default.
+- Sparse exceptions, following the Airline Deals editor pattern, for single dates, date ranges or weekdays within a range. An exception can apply to all room types or selected room types. A rooms-per-night override applies separately to each affected room type; blank availability and per-room rate overrides inherit that room type's own defaults, never an assumed zero. A checked **No sales on these dates** exception closes each affected room type. Single dates take precedence over date ranges, then weekday ranges; overlapping exceptions of the same kind use the last one. Check every night, including blackout dates.
+- Stay pricing (occupancy, nightly rates, exceptions and free nights) uses the same standalone calculation in the admin preview and customer search. Until a back end replaces it, the two repositories contain identical copies of the module and its tests; changes must be mirrored and tested in both.
+- Pricing failures carry a stable `reason.code`, a `reason.message`, and relevant context such as a date, limit or allowed weekdays. Reasons distinguish check-in dates/weekdays, minimum/maximum nights, booking lead time, sales window, closed dates, insufficient or unspecified inventory, guest capacity, unavailable rates, invalid input and inactive offers. Customer presentation replaces missing-inventory/capacity configuration details with a generic unavailable message and uses the customer page limits for invalid input; the detailed reason remains available for admin preview and logs. Booking-date checks apply when the caller supplies today's date; the illustrative admin preview does not supply it.
+- The shared multi-room quote considers every valid guest allocation for one room type and meal plan and reports a failure only if none works. An offer-level unavailable message must likewise account for all room types and meal plans before concluding no selection works. The customer search still uses its existing allocator; the editable details page uses the shared multi-room quote.
+- Inclusions such as breakfast, transfer and late checkout; taxes and fees included or not; cancellation policy either non-refundable or free until X days before arrival.
 
-The following patterns need **extraction into shared components** (pulled out for reuse):
+### Hotel Deal data shape
 
-1. **Deal activation validation**: Logic that checks if required fields are filled before allowing status = Active. Currently in Airline Deals, should become a shared utility or hook for all deal types. Returns array of missing field names for display.
-2. **Schedule exception precedence and lookup**: Single-date > date-range > weekday-range > defaults. Should be a shared utility function.
-3. **Offers slider on homepage**: Currently static in customer site. Should be a reusable component that accepts deal array + type (flights/hotels/packages). Shows image, location/destination, "from" price, offer text, "Book now" button.
-4. **Deal card for search results**: Should show "Special offer" label when item matches a deal, plus deal-specific pricing and terms.
-
----
-
-## Part 2: Hotel Deals
-
-### Data Shape: HotelDeal (Self-Contained)
+The admin implementation uses the following shape (money amounts are in the deal's currency; dates are `YYYY-MM-DD`):
 
 ```ts
-export type HotelDealStatus = 'Draft' | 'Active' | 'Paused' | 'Expired';
-export type HotelDealType = 'percentage-off' | 'fixed-nightly-rate' | 'free-nights' | 'bundle';
-export type MealPlan = 'room-only' | 'breakfast' | 'half-board' | 'full-board';
-export type Occupancy = 'single' | 'double' | 'extra-adult' | 'child';
-
-// Hotel info embedded in deal
-export interface HotelDetails {
-  name: string; // Hotel name
-  address: string; // Street address
-  area: string; // City, district, or area name
-  starRating: number; // 1-5 star rating
-  description: string; // Hotel description (plain text or HTML)
-  checkInTime: string; // HH:MM format, e.g. "15:00"
-  checkOutTime: string; // HH:MM format, e.g. "11:00"
-  houseRules: string; // E.g. "No pets. Quiet hours 22:00-08:00. ID required."
-  amenities: string[]; // E.g. ["Free WiFi", "Pool", "Gym", "Restaurant"]
-  photos: Array<{ id: string; url: string; alt: string }>; // Up to 10 photos
-}
-
-// Room type available in this deal
-export interface DealRoomType {
-  id: string; // Stable identifier
-  name: string; // E.g. "Double Room", "Suite", "Twin Beds"
-  maxGuests: number; // Maximum occupancy for this room type
-  description?: string; // E.g. "32 sqm, city view, non-smoking"
-}
-
-export interface HotelDealRate {
-  occupancy: Occupancy; // Rate applies to this room occupancy level
-  mealPlan: MealPlan; // Rate for this meal plan
-  pricePerNightNGN?: number; // Nightly rate in NGN; blank means this combo not offered
-}
-
-export interface HotelDealInclusion {
-  name: string; // E.g. "Breakfast", "Free airport transfer", "Late checkout"
-  included: boolean;
-}
-
-export interface HotelDealCancellationPolicy {
-  freeUntilDaysBeforeArrival: number; // Days before check-in; 0 = day of arrival
-  nonRefundableAfter: boolean; // True if non-refundable after the free-cancellation window
-}
-
-export interface HotelDealStayRules {
-  validCheckInStartDate: string; // YYYY-MM-DD; first date guests can check in
-  validCheckInEndDate: string; // YYYY-MM-DD; last date guests can check in
-  allowedCheckInWeekdays?: number[]; // 0-6 (Sun-Sat); if supplied, only these weekdays allowed
-  minimumNights: number; // Minimum stay length
-  maximumNights?: number; // Maximum stay length; omit for no limit
-  blackoutDates?: string[]; // YYYY-MM-DD dates when no check-ins allowed (also in exceptions.closed)
-  bookAtLeastDaysInAdvance: number; // Booking must be placed this many days before arrival
-}
-
-export interface HotelDealException {
-  id: string; // Stable identifier
-  type: 'single-date' | 'date-range' | 'weekday-range'; // Date matching rule
-  date?: string; // YYYY-MM-DD; used by single-date
-  startDate?: string; // Inclusive YYYY-MM-DD; used by range rules
-  endDate?: string; // Inclusive YYYY-MM-DD; used by range rules
-  daysOfWeek?: number[]; // 0-6 (Sun-Sat); used by weekday-range
-  roomsAvailablePerNight?: number; // Override; blank inherits deal default
-  rateOverride?: Partial<HotelDealRate>[]; // Override rates; blank inherits defaults
-  closed: boolean; // True ("No sales on these dates") to block bookings; used for blackouts
-  note: string; // Admin note
-}
-
-export interface HotelDealSchedule {
-  dateRangeStart: string; // YYYY-MM-DD; first date deal is available
-  dateRangeEnd: string; // YYYY-MM-DD; last date deal is available
-  defaultRoomsAvailablePerNight: number; // Default inventory per night
-  defaultRates: HotelDealRate[]; // Default rates
-  exceptions: HotelDealException[]; // Sparse overrides
-}
-
-export interface HotelDeal {
-  id: string; // Stable deal identifier
-  
-  // Embedded hotel details (NEW - was: hotelId)
-  hotel: HotelDetails;
-  roomTypes: DealRoomType[]; // Room types available in this deal (NEW - was: roomTypeIds[])
-  
-  // Deal marketing info
-  title: string; // Deal title, e.g. "50% off stays in June at The Ritz London"
-  description: string; // Short marketing description
-  dealType: HotelDealType; // Type of offer
-  discount?: number; // For percentage-off: 0-100; for free-nights: how many free
-  image: string; // Customer-facing image URL or data URL (deal promotional image)
-  imageAlt?: string; // Required for Active deals
-  currency: string; // ISO 4217 code, typically NGN
-  
-  // Deal business logic
-  schedule: HotelDealSchedule; // Availability and rates with defaults + exceptions
-  stayRules: HotelDealStayRules; // Check-in dates, nights, blackouts, advance booking
-  inclusions: HotelDealInclusion[]; // What's included
-  cancellationPolicy: HotelDealCancellationPolicy; // Cancellation terms
-  taxesAndFeesIncluded: boolean; // Whether rates include taxes
-  salesStartDate: string; // YYYY-MM-DD; first date deal can be purchased
-  salesEndDate: string; // YYYY-MM-DD; last date deal can be purchased
-  featured: boolean; // Eligible for homepage offers slider
-  displayOrder: number; // Ascending display order
-  internalNotes: string; // Admin-only notes
-  status: HotelDealStatus; // Lifecycle state
-  
-  createdAt: string; // ISO 8601 timestamp
-  updatedAt: string; // ISO 8601 timestamp
-}
-
-export type HotelDealDraft = Omit<HotelDeal, 'id' | 'createdAt' | 'updatedAt'>;
-```
-
-### Admin UI: Hotel Deals Form Steps
-
-**Step 1: Hotel Details** (NEW)
-- Hotel name (text field)
-- Address (text field)
-- Area/City/District (text field)
-- Star rating (dropdown 1-5)
-- Hotel description (textarea)
-- Photos (image upload, up to 10 images, 2 MB limit each)
-- Amenities (multi-select dropdown, pre-populated from Hotel Settings but allow free-form entry)
-- Check-in time (time picker, e.g. 15:00)
-- Check-out time (time picker, e.g. 11:00)
-- House rules (textarea)
-
-**Step 2: Room Types** (NEW)
-- Add room type(s):
-  - Room name (e.g. "Double Room", "Suite")
-  - Maximum guests (number)
-  - Description (optional)
-- Each room type gets an internal ID for rate configuration
-- Table/list showing all room types with edit/delete
-
-**Step 3: Deal Basic Info**
-- Deal title (not hotel name; e.g. "Special Summer Offer")
-- Deal description (marketing text)
-- Upload deal promotional image (2 MB limit)
-- Image alt text
-
-**Step 4: Deal Type & Discount**
-- Radio: Percentage off | Fixed nightly rate | Free nights | Bundle
-- Conditional fields:
-  - Percentage off: discount percentage (0-100)
-  - Free nights: "Stay X nights, pay for Y nights"
-  - Fixed rate: nightly rate (replaces room-only base rate)
-  - Bundle: description
-
-**Step 5: Rates**
-- For each occupancy (single, double, extra-adult, child) × meal plan (room-only, breakfast, half-board, full-board):
-  - Nightly rate in NGN (blank = this combo not offered)
-- Display as grid showing all combos
-- Note: occupancy rates are independent; a blank field means that occupancy is not offered for the deal
-
-**Step 6: Stay Rules**
-- Valid check-in date range (from/to, date pickers)
-- Allowed check-in weekdays (checkboxes Mon-Sun; leave empty = all days)
-- Minimum nights (required, default 1)
-- Maximum nights (optional)
-- Advance booking requirement (days before arrival)
-- Blackout dates (add/remove single dates or date ranges)
-
-**Step 7: Inclusions & Cancellation**
-- Checkboxes: Breakfast, Airport transfer, Late checkout, etc.
-- Taxes & fees included: Toggle yes/no
-- Free cancellation until (days before check-in)
-- After window: Refundable/Non-refundable toggle
-
-**Step 8: Schedule & Availability**
-- Sales window (from/to dates when customers can book)
-- Availability date range (from/to dates when rooms available)
-- Default inventory per night
-- Exceptions editor (same as Airline Deals pattern):
-  - Add exception: type (single-date, date-range, weekday-range)
-  - For each exception: matching dates, rooms-available override (blank = inherit), rate overrides (blank = inherit), "No sales on these dates" toggle, note
-  - Blank fields in exception inherit from deal defaults
-- Calendar view showing closed dates
-
-**Step 9: Sales & Display**
-- Featured toggle
-- Display order
-- Currency (default NGN)
-- Status (Draft/Active/Paused/Expired)
-- Internal notes
-
-**Validation for Activation:**
-Cannot set status = Active unless all required fields filled:
-- Hotel name, address, area, star rating, description
-- At least 1 room type (name, maxGuests)
-- Deal promotional image and alt text
-- All rates filled (or marked as not offered)
-- Minimum nights ≥ 1; maximum nights valid if set
-- Sales window complete
-- Schedule availability complete
-
-**Preview Mode:**
-Show as customer would see:
-- Hotel name, photo, star rating, amenities
-- Deal title, promotional image
-- Nightly rate range (e.g. "from ₦45,000")
-- Sample 5-night stay calculation
-- Inclusions
-- Cancellation policy
-- Check-in/out times
-  roomType: string; // Room type booked
-  guestName: string; // Primary guest
-  guestEmail: string; // Guest email
-  guestPhone: string; // Guest phone
-  checkInDate: string; // YYYY-MM-DD
-  checkOutDate: string; // YYYY-MM-DD
-  nights: number; // Stay length
-  roomCount: number; // Number of rooms
-  adults: number; // Adult count
-  children: number; // Children count
-  mealPlan: MealPlan; // Selected meal plan
-  occupancy: Occupancy; // Selected occupancy level
-  currency: string; // Booking currency (usually NGN)
-  nighlyRateNGN: number; // Rate per night
-  totalNGN: number; // Total booking amount
-  confirmationStatus: HotelDealBookingStatus; // Admin ticketing status
-  hotelConfirmationNumber?: string; // Hotel's confirmation number
-  voucherFile?: { name: string; mimeType: string; dataUrl: string }; // Uploaded voucher
-  cannotConfirmReason?: string; // Reason if status = Cannot confirm
-  createdAt: string; // ISO 8601 booking timestamp
-  confirmedAt?: string; // ISO 8601 confirmation timestamp
-  confirmedBy?: string; // Admin user who confirmed
-}
-```
-
-### Admin Page: Hotel Deal Bookings
-- List of all bookings with filters: status, date range, hotel
-- For each booking: guest name, hotel, check-in/out dates, rooms, total, confirmation status
-- Click to open details:
-  - Booking info (guest, hotel, dates, rates)
-  - Admin section:
-    - Confirmation status dropdown
-    - Hotel confirmation number field
-    - Voucher upload (file input)
-    - "Cannot confirm" reason field (shown when status selected)
-    - Save button
-    - Activity log showing status changes with timestamps and actor
-
----
-
-## Part 4: Package Deals
-
-### Data Shape: PackageDeal
-
-```ts
-export type PackageDealStatus = 'Draft' | 'Active' | 'Paused' | 'Expired';
-export type DepartureType = 'fixed-dates' | 'flexible-dates';
-export type RoomSharing = 'single' | 'twin-share' | 'triple-share' | 'quad-share';
-export type ChildPriceBand = { minAge: number; maxAge: number; pricePerPersonNGN: number };
-
-export interface PackageDealDeparture {
-  id: string; // Stable identifier
-  departureDate: string; // YYYY-MM-DD
-  seatsAvailable: number; // How many seats for this departure
-  pricePerPersonNGN: number; // Base price (before early-bird discount)
-  childPrice?: ChildPriceBand[]; // Child pricing for this departure
-}
-
-export interface PackageDealException {
+type MealPlan = 'room-only' | 'breakfast' | 'half-board' | 'full-board';
+type Occupancy = 'single' | 'double' | 'extra-adult' | 'child';
+type Rate = { roomTypeId: string; occupancy: Occupancy; mealPlan: MealPlan; price: number };
+type HotelException = {
   id: string;
   type: 'single-date' | 'date-range' | 'weekday-range';
-  date?: string; // YYYY-MM-DD
-  startDate?: string;
-  endDate?: string;
-  daysOfWeek?: number[]; // 0-6 (Sun-Sat)
-  seatsAvailableOverride?: number;
-  priceOverride?: number; // Override base price
-  closed: boolean;
-  note: string;
-}
-
-export interface PackageDealSchedule {
-  departureType: DepartureType; // Fixed dates or flexible range
-  fixedDepartures?: PackageDealDeparture[]; // For fixed-dates mode
-  flexibleDateRangeStart?: string; // For flexible-dates: YYYY-MM-DD
-  flexibleDateRangeEnd?: string;
-  flexibleDefaultSeatsPerDay?: number;
-  flexibleDefaultPricePerPerson?: number;
-  exceptions: PackageDealException[];
-}
-
-export interface PackageDealPricing {
-  basePerPersonNGN: number; // Default price per person (before early-bird)
-  roomSharing: {
-    single?: { enabled: boolean; pricePerPersonNGN: number }; // Single room price (additional cost or discount)
-    twinShare?: { enabled: boolean; pricePerPersonNGN: number }; // Twin share (additional cost or discount)
-    tripleShare?: { enabled: boolean; pricePerPersonNGN: number }; // Triple share (additional cost or discount)
-    quadShare?: { enabled: boolean; pricePerPersonNGN: number }; // Quad share (additional cost or discount)
-  };
-  childPriceBands: ChildPriceBand[]; // Age-based child pricing; multiple bands per deal (e.g. 0-1, 2-11, 12+)
-  earlyBirdPricePerPersonNGN?: number; // Early-bird price per person (discount or new base price)
-  earlyBirdCutoffDate?: string; // YYYY-MM-DD global "book by" date; can be overridden per-departure via exceptions
-}
-
-export interface PackageDealInclusionsExclusions {
-  inclusions: string[]; // What's included: flights, accommodation, transfers, meals, activities, etc.
-  exclusions: string[]; // What's not included: visas, travel insurance, personal expenses, etc.
-}
-
-export interface PackageDealBookingRequirements {
-  minimumTravellers: number; // Minimum group size for tour to proceed
-  minimumCutoffDate: string; // YYYY-MM-DD; decision date if minimum not reached by this date
-  depositAmount: number; // Amount required upfront in NGN
-  balanceDueDate: string; // YYYY-MM-DD; balance payment due date
-  bookingCutoffDays: number; // Days before departure that booking must be completed
-}
-
-export interface PackageDealCancellationScale {
-  daysBeforeDeparture: number; // e.g. 60 days before = 25% penalty
-  penaltyPercent: number; // Percentage of total price forfeited
-}
-
-export interface PackageDeal {
+  date: string; startDate: string; endDate: string; daysOfWeek: number[];
+  roomTypeIds: string[] | null; // null = all room types; otherwise selected room IDs
+  roomsAvailablePerNight?: number; // applied per room type; blank inherits its default
+  rates: Rate[]; closed: boolean; note: string;
+};
+type HotelDeal = {
   id: string;
-  packageId: string; // Reference to existing package
-  title: string; // Deal title, e.g. "Early bird: Umrah 2026 10% off"
-  description: string;
-  image: string; // Deal image
-  imageAlt?: string; // Required for Active
-  currency: string; // Usually NGN
-  schedule: PackageDealSchedule; // Departure availability (fixed or flexible dates)
-  pricing: PackageDealPricing; // Per-person rates, room sharing, early-bird
-  inclusionsExclusions: PackageDealInclusionsExclusions;
-  bookingRequirements: PackageDealBookingRequirements; // Min travellers, deposit, balance date, booking cutoff
-  cancellationScale: PackageDealCancellationScale[]; // Array of penalty tiers (ascending daysBeforeDeparture)
-  salesStartDate: string; // YYYY-MM-DD
-  salesEndDate: string; // YYYY-MM-DD
-  featured: boolean;
-  displayOrder: number;
-  internalNotes: string;
-  status: PackageDealStatus;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type PackageDealDraft = Omit<PackageDeal, 'id' | 'createdAt' | 'updatedAt'>;
+  hotel: {
+    name: string; location: string; starRating?: number; description: string;
+    amenities: string[]; photos: { id: string; src: string; alt: string }[];
+    coverPhotoId: string; checkInTime: string; checkOutTime: string; houseRules: string;
+  };
+  roomTypes: {
+    id: string; name: string; maxGuests?: number; description: string;
+    bedType: string; defaultRoomsAvailablePerNight?: number;
+  }[];
+  title: string; description: string;
+  dealType: 'percentage-off' | 'fixed-nightly-rate' | 'free-nights' | 'bundle';
+  discount?: number; stayNights?: number; payNights?: number; repeatFreeNights: boolean;
+  currency: string;
+  schedule: { dateRangeStart: string; dateRangeEnd: string; defaultRates: Rate[]; exceptions: HotelException[] };
+  stayRules: {
+    validCheckInStartDate: string; validCheckInEndDate: string; allowedCheckInWeekdays: number[];
+    minimumNights?: number; maximumNights?: number; bookAtLeastDaysInAdvance?: number;
+  };
+  inclusions: string[];
+  cancellationPolicy: { type: 'free-until' | 'non-refundable'; daysBefore?: number };
+  taxesAndFeesIncluded: boolean; salesStartDate: string; salesEndDate: string;
+  featured: boolean; displayOrder: number; internalNotes: string;
+  status: 'Draft' | 'Active' | 'Paused' | 'Expired'; createdAt: string; updatedAt: string;
+};
 ```
 
-### Admin UI: Package Deals Form Fields
+Optional fields allow incomplete drafts; activation validation requires the applicable fields. Cover image selection is independent of photo order. Older single-room exceptions are converted on read without changing their stored records; they retain the same room selection.
 
-**Step 1: Basic Info**
-- Select existing package
-- Deal title
-- Description
-- Upload image
+### Admin list and form
 
-**Step 2: Departure Type & Availability**
-- Radio: Fixed departure dates | Flexible date range
-- For fixed dates:
-  - Add/edit departures: date, seats available, price per person, optional per-departure overrides (child bands, early-bird cutoff)
-  - Calendar showing departure dates
-- For flexible dates:
-  - Departure range (from/to dates)
-  - Default seats per day
-  - Default price per person
+List search and status filter use shared pagination. Create/edit self-contained hotel and room information and all deal terms above. The preview shows the selected room, guest mix and meal plan, each sample nightly charge, total, free-night calculation and inclusions; it is illustrative and does not create a booking. Only complete, valid deals may be Active, and the form lists missing details. Storage errors must be visible and must not discard the current edits.
 
-**Step 3: Pricing**
-- Base price per person (NGN)
-- Room sharing options (all optional, can enable/disable independently):
-  - Single: price per person (additional cost or discount)
-  - Twin share: price per person (additional cost or discount)
-  - Triple share: price per person (additional cost or discount)
-  - Quad share: price per person (additional cost or discount)
-- Child price bands: multiple age ranges per deal
-  - Add/remove bands: min age, max age, price per person
-  - E.g. 0-1 years = ₦25K, 2-11 years = ₦50K, 12+ years = adult price
-- Early-bird pricing:
-  - Early-bird price per person (discount amount or new price)
-  - Global "book by" date; can be overridden per-departure via exceptions
+### Customer integration and bookings (Step 3 demo)
 
-**Step 4: Booking Requirements**
-- Minimum travellers for tour to proceed
-- Minimum cutoff date (decision date if minimum not reached)
-- Deposit amount (NGN)
-- Balance due date
-- Booking cutoff (days before departure)
+In hotel search, show matching deals in the existing result-card pattern with a Special offer label. Match location, sales window, check-in and stay rules, available room count on **every** night, room maximum guests and offered occupancy/meal-plan rates. Sum nightly charges and apply the deal terms. Featured deals appear in the homepage hotel offers slider with cover, hotel, from-price per night and offer text; Book now opens prefilled search.
 
-**Step 5: Cancellation & Exceptions**
-- Cancellation scale: table of tiers (days before departure | penalty %)
-  - Add/remove tiers
-  - Example: 60+ days = 25%, 30-59 days = 50%, 14-29 days = 75%, 0-13 days = 100%
-- Exceptions editor (using same pattern as Airline Deals):
-  - Type (single-date, date-range, weekday-range)
-  - Matching dates
-  - Seats available override (blank = inherit default)
-  - Price override (blank = inherit default)
-  - Early-bird cutoff override (blank = inherit global cutoff)
-  - Child price band override (blank = inherit defaults)
-  - "No sales on these dates" toggle (closed for cancellations, blackouts)
-  - Admin note
-  - Exception precedence: single-date > date-range > weekday-range > defaults
-  - Blank fields inherit from deal defaults
+Demo checkout creates an in-memory booking snapshot with guest details, stay dates, room count, nightly prices, total and terms. It starts **Pending confirmation**. The Hotel Deal Bookings admin queue uses independent in-memory sample bookings: customer submissions do not appear there. Both are lost on reload. The admin can record a hotel confirmation number and PDF/image voucher and mark **Confirmed**, or mark **Cannot confirm** with a reason. No payment is taken; amount paid is zero. A back end must connect the apps and preserve booking snapshots even if a deal later changes.
 
-**Step 6: Inclusions & Exclusions**
-- Text area for inclusions (comma-separated or add/remove list)
-- Text area for exclusions (comma-separated or add/remove list)
-- Common options as quick-add buttons (Flights, Accommodation, Meals, Transfers, Activities, etc.)
+The initial hotel flow is `Pending confirmation → Confirmed` or `Pending confirmation → Cannot confirm`; the confirmation number and voucher belong to the confirmed booking, and a reason is recorded for a refusal. The demo allows subsequent corrections between outcomes and records status changes. The demo deadline is the earlier of 24 hours after booking or six hours before check-in, clamped no earlier than booking time; it uses the browser's local time zone. The limits, time zone, overdue action and refunds require product-owner decisions before production.
 
-**Step 7: Sales & Display**
-- Sales window (from/to dates)
-- Featured toggle
-- Display order
-- Internal notes
-- Status
+### Hotel booking follow-up: details (Step B)
 
-**Validation for Activation:**
-- Image and alt text
-- Package selected
-- Pricing complete (base price, room sharing, child bands)
-- Booking requirements complete (minimum travellers, deposit, balance date)
-- Cancellation scale complete (at least one tier)
-- Schedule complete (departures or flexible range)
-- Inclusions/exclusions filled in
+The details page allows editing check-in/out, adults, children and rooms, immediately reprices each offered room/meal-plan combination, and shows availability and specific failures. A known selection remains selected even when it stops qualifying; Continue is disabled until it qualifies again or another available combination is selected. Multiple applicable independent failures are available under Other availability details, with room-specific failures identified by room.
 
-**Preview Mode:**
-- Package name, deal title, image
-- "From ₦XXX per person" (early-bird if available, otherwise base)
-- Departure dates or range
-- Key inclusions
-- Booking requirements summary
+The details URL uses `checkIn`, `checkOut`, `adults`, `children`, `rooms`, `roomType` and `mealPlan` only, with dates as `YYYY-MM-DD`; it never includes prices or personal/contact details. On load it validates dates, stay length, counts and option IDs, displays a notice when falling back, and always reprices. Bounds are 1–30 nights within the deal's minimum/maximum, 1–5 rooms, 1–10 adults, 0–6 children and at least one adult per room. Invalid interactive edits show reasons instead of being silently reset. Refresh, Back and links opened in a new tab reconstruct the details selection.
 
----
+### Hotel booking follow-up: checkout (Step C)
 
-## Part 5: Package Deal Bookings (Admin)
+Checkout reconstructs and requotes the URL selection, shows the stay and nightly breakdown, and links back to details with the selection. Missing, invalid or unavailable selections cannot be booked. On submit it rechecks the selection, availability and the displayed price and breakdown; changed or unavailable quotes show a reason and require review, without creating a booking. A synchronous guard and disabled button prevent duplicate submissions in this in-memory flow. The confirmation shows the booking reference and Pending confirmation status. Guest contact fields are component state only and clear on refresh. The back end must perform authoritative, atomic revalidation and idempotent booking creation.
 
-### Data Shape: PackageDealBooking
+## Package Deal
+
+### Admin model and terms (Step 4)
+
+The admin deal embeds all package details and does not reference the package catalog. The gallery holds up to 10 images, with one cover; images are compressed to about 1200px wide. Storage failures leave the editor open with its changes. Inclusions and exclusions combine common tick-list items with custom entries. Visa and passport notes are optional.
+
+The implemented schedule is **fixed departures**: a date range and days of the week, with default seats and sparse exceptions. Single-date exceptions take precedence over date ranges, then weekday ranges; the last matching exception wins within a type. Blank overrides inherit defaults; “No sales on these dates” closes the departure. No seat hold, real payment or shared inventory is implemented.
 
 ```ts
-export type PackageDealBookingStatus = 'Pending confirmation' | 'Confirmed' | 'Balance due' | 'Completed' | 'Cancelled';
-
-export interface PackageDealPassenger {
-  type: 'adult' | 'child'; // Adult or child
-  title?: string; // Mr, Mrs, Ms, etc.
-  firstName: string;
-  lastName: string;
-  dateOfBirth?: string; // YYYY-MM-DD
-  nationality?: string;
-  passportNumber?: string;
-}
-
-export interface PackageDealBooking {
+type Sharing = 'single' | 'twin' | 'triple' | 'quad';
+type PackageDeal = {
   id: string;
-  dealId: string;
-  packageId: string;
-  departureDate: string; // YYYY-MM-DD selected departure
-  passengers: PackageDealPassenger[]; // All travellers
-  roomSharing: RoomSharing; // Twin share or single supplement
-  currency: string;
-  basePricePerPersonNGN: number;
-  pricePerPersonNGN: number; // After room sharing adjustment
-  totalPassengers: number; // Count of adults + children
-  totalNGN: number; // Total booking amount
-  depositNGN: number; // Deposit paid
-  balanceDueNGN: number; // Remaining balance
-  confirmationStatus: PackageDealBookingStatus;
-  operatorConfirmationNumber?: string; // Tour operator's confirmation
-  balanceDueDate: string; // YYYY-MM-DD when balance must be paid
-  minimumTravel lers?: number; // For informational display
-  minimumCutoffDate?: string; // For informational display (decision on whether tour proceeds)
-  createdAt: string;
-  confirmedAt?: string;
-  confirmedBy?: string;
-  cancellationReason?: string; // If status = Cancelled
-  cancellationPenalty?: number; // Amount forfeited
-}
+  title: string; description: string; destination: string; departureCity: string;
+  meetingPoint: string; durationDays?: number; durationNights?: number;
+  photos: { id: string; src: string; alt: string }[]; coverPhotoId: string;
+  itinerary: { id: string; day?: number; title: string; description: string }[];
+  inclusions: string[]; exclusions: string[]; visaNotes: string; passportNotes: string;
+  cancellationScale: { id: string; daysBefore?: number; chargePercent?: number }[];
+  currency: 'NGN';
+  schedule: {
+    dateRangeStart: string; dateRangeEnd: string; daysOfWeek: number[];
+    defaultSeats?: number;
+    exceptions: {
+      id: string; type: 'single-date' | 'date-range' | 'weekday-range';
+      date: string; startDate: string; endDate: string; daysOfWeek: number[];
+      seats?: number; standardPrices: Partial<Record<Sharing, number>>;
+      earlyBirdPrices: Partial<Record<Sharing, number>>;
+      earlyBirdBookBy: string; balanceDueDaysBefore?: number; closed: boolean; note: string;
+    }[];
+  };
+  pricing: {
+    sharing: Record<Sharing, { enabled: boolean; standard?: number; earlyBird?: number }>;
+    childBands: { id: string; minAge?: number; maxAge?: number; price?: number; occupiesPlace: boolean }[];
+    maxChildrenPerAdult?: number; earlyBirdBookBy: string;
+    deposit: { type: 'fixed' | 'percentage'; amount?: number }; balanceDueDaysBefore?: number;
+  };
+  minimumTravellers?: number; minimumDecisionDaysBefore?: number;
+  maximumGroupSize?: number; bookingCutoffDays?: number;
+  salesStartDate: string; salesEndDate: string; featured: boolean; displayOrder: number;
+  status: 'Draft' | 'Active' | 'Paused' | 'Expired'; createdAt: string; updatedAt: string;
+};
 ```
 
-### Admin Page: Package Deal Bookings
-- List of bookings with filters: status, departure date range, package
-- For each booking: passenger count, departure, total, deposit, balance due, confirmation status
-- Click to open details:
-  - Booking info (passengers, departure date, pricing)
-  - Balance tracking: deposit paid, balance due, balance due date
-  - Admin section:
-    - Confirmation status dropdown
-    - Operator confirmation number field
-    - Save button
-    - Activity log
+Optional fields allow incomplete drafts. Active requires title, description, cover, complete itinerary, at least one enabled sharing option with a price, departure range/weekdays and seats, sales window, deposit and balance rules, minimum/decision and maximum group size, booking cutoff, cancellation scale, and complete configured child bands/exceptions. Supplied invalid values cannot be saved even as Draft. Dates must be ordered; prices and seats non-negative; sales and booking cutoff must permit a scheduled departure. Early-bird prices cannot exceed standard prices; fixed deposits cannot exceed any offered per-person price, and percentages cannot exceed 100%.
 
----
+Each enabled sharing option has its own standard and optional early-bird price. A blank standard price is not offered; a blank early-bird price means no early-bird price. One book-by date applies across the deal, optionally overridden per exception; prices may also be overridden per exception. Child bands must not overlap, may be open-ended, and have independent prices, with no early-bird discount. `occupiesPlace` defaults to true; a non-occupying infant shares a parent's bed but still counts as a traveller and seat. Maximum children per adult applies across the group. Fixed deposits apply per traveller, including children; percentage deposits apply to each traveller's actual price, rounded to two decimals. The balance is total less deposit. Balance due and minimum-decision dates are calculated as days before departure (defaults 45 and 30).
 
-## Part 6: Customer Site Integration
+Customers select an explicit room mix and assign adults and child ages to each room. Every room must be full and include at least one adult; no roommate matching or automatic allocation is assumed. The preview shows places left, applied early-bird/standard rates, totals, deposit, balance due and inclusions. The minimum travellers is a departure-wide operational threshold, not a minimum individual booking size. Demo seats and group size are checked against the selected group only; server-side totals and concurrency are required.
 
-### Hotel Search Results
-- When searching for hotels (check-in/out dates, location, room count):
-  - Query: which hotel deals match?
-    - Hotel matches the location/search criteria
-    - Check-in date is within stayRules.validCheckInStartDate to validCheckInEndDate
-    - Check-in date is in an allowed weekday (if stayRules.allowedCheckInWeekdays is set)
-    - Guest/room count matches the rates available
-    - Stay length is between stayRules.minimumNights and maximumNights (if set)
-    - Stay length is not blacked out (all nights not in stayRules.blackoutDates)
-    - No exception is closed for any night of the stay
-    - Every night has roomsAvailablePerNight > 0 (after accounting for already-booked rooms)
-  - If deal matches, add "Special offer" label to hotel result card
-  - Show deal nightly rate and total for the selected stay dates
+`src/utils/packageDealPricing.ts` is standalone, with its own types and no React/browser imports, ready to copy with its tests for Step 5. It returns an `error` and structured `reason` (`code`, `message`, optional date/limit; configuration details are internal) or a detailed quote. Codes are `invalid_input`, `offer_unavailable`, `sales_window`, `departure_dates`, `departure_weekdays`, `closed`, `no_seats`, `group_size`, `booking_cutoff`, `room_unavailable`, `room_mix`, `child_age`, `children_per_adult` and `configuration`. Configuration failures expose only “This offer is not available for your selection.” to customers; `reason.detail` is for admins/logs only.
 
-### Hotel Offers Slider (Homepage)
-- Display featured hotel deals (featured: true)
-- Order by displayOrder
-- Each slide shows:
-  - Deal image
-  - Hotel name
-  - "From ₦45,000 per night" (minimum nightly rate)
-  - Offer text (e.g. "50% off stays in June", "Free breakfast included")
-  - "Book now" button → opens hotel search prefilled with deal criteria
+### Customer details (Step 5a)
 
-### Hotel Deal Checkout
-- Customer completes booking with guest info (name, email, phone)
-- Confirm: check-in date, check-out date, room type, meal plan, occupancy, number of rooms
-- Payment (Paystack integration, existing)
-- On successful payment:
-  - Create HotelDealBooking record
-  - Status = "Pending confirmation"
-  - Show confirmation message with:
-    - Booking ID
-    - Guest name, hotel, dates, total
-    - "Your booking is awaiting hotel confirmation. You'll receive a confirmation email and voucher shortly."
+The sample customer deal details page reprices on changes to departure, adults, child ages, room mix and explicit per-room allocation. The departure selector contains scheduled departures from today onward that are open, have seats, are within the sales window and meet the booking cutoff; the selected group's quote still checks remaining demo seats and all other rules. It shows the allocation, prices, rule, total, deposit, balance due and departure-wide minimum. Checkout is not yet available. Search integration, checkout, offers and the booking queue are later stages.
 
----
+The URL contains `departure` (`YYYY-MM-DD`), `adults` (1–10), `childAges` (comma-separated, 0–6 ages from 0–120), `rooms` (e.g. `twin-1,single-1`; offered sharing types only, at most 10 rooms), and `alloc`. `alloc` has one entry per room, in the encoded room order, with adult count `a`, place-occupying child count `c`, and, when needed, non-occupying child count `i`; e.g. `a2i1,a1c1`. Child ages are encoded in room order and assigned within each occupancy category. Older links without `i` assign non-occupying children to the first room. This extra count preserves an explicit infant-room choice across refresh and new tabs. No prices, names or contact details belong in the URL.
 
-### Package Search Results
-- When searching for packages (destination, travel dates, traveller count):
-  - Query: which package deals match?
-    - Package destination matches criteria
-    - If dealSchedule.departureType = fixed-dates:
-      - At least one departure date is within salesStartDate to salesEndDate
-      - That departure is not marked closed
-      - That departure has seatsAvailable >= required traveller count
-    - If dealSchedule.departureType = flexible-dates:
-      - Flexible range falls within salesStartDate to salesEndDate
-      - Enough seats available on matching dates
-  - If deal matches, add "Special offer" label to package result
-  - Show "from ₦XXX per person" and offer text
+The page validates values, offered rooms, available departure and allocation, including one adult per room and full room places. Invalid or missing allocation is replaced with a suggested valid allocation when possible and a visible message; if the group cannot fill the selected rooms, the page explains that the mix must change. Other invalid parameters fall back with a visible message. It always recalculates pricing and strips unrelated URL parameters. Interactive mismatches remain visible until corrected. The pricing copies and their shared tests are byte-identical in both apps until the back end replaces them.
 
-### Package Offers Slider (Homepage)
-- Featured package deals (featured: true), ordered by displayOrder
-- Each slide shows:
-  - Deal image
-  - Package destination
-  - "From ₦XXX per person" (early-bird if available, else base price)
-  - Offer text (e.g. "Early bird: Umrah 10% off", "Limited seats: Hajj 2026")
-  - "Book now" button → opens package search prefilled
+### Customer integration and bookings (Step 5b–c, not yet implemented)
 
-### Package Deal Checkout
-- Traveller details form (lead traveller + additional travellers)
-- Room sharing selection (twin share or single supplement)
-- Deposit + balance info:
-  - Deposit required: ₦XXX
-  - Balance due date: DD MMM YYYY
-  - Full total: ₦XXX
-- Payment of deposit (Paystack)
-- On success:
-  - Create PackageDealBooking record
-  - Status = "Pending confirmation"
-  - Show confirmation:
-    - Booking ID
-    - Passengers, departure, total
-    - Deposit paid: ₦XXX
-    - Balance due: ₦XXX by [date]
-    - "Your booking is awaiting tour operator confirmation..."
+Show matching package deals in search and the offers slider. Package Deal Bookings statuses are **Pending confirmation**, **Confirmed**, **Balance due**, **Completed** and **Cancelled**. Show deposit paid and balance due date as demo information; do not implement real payment processing. Bookings should preserve a snapshot of the package and pricing.
 
----
+The intended normal package flow is `Pending confirmation → Confirmed → Balance due → Completed`; cancellation can be recorded when applicable, subject to the cancellation scale. Deposit and balance values are demonstrative, not evidence of payment.
 
-## Clarifications Resolved
+## Sequencing
 
-✅ **Free-nights offers**: Enter normal per-night rate. Offer is "stay X nights, pay Y nights". System calculates total; free nights are the cheapest nights of the stay.
-
-✅ **Hotel occupancy rates**: Independent per configuration (single, double, extra-adult, child). Blank field = occupancy not offered.
-
-✅ **Package room sharing**: Single, twin-share, triple-share, quad-share. Each can be enabled/disabled per deal with independent pricing.
-
-✅ **Child age bands**: Multiple bands per deal. Admin sets age ranges and prices (e.g. 0-1, 2-11, 12+).
-
-✅ **Early-bird cutoff**: One "book by" date for the whole deal, with optional per-departure override via exceptions.
-
-✅ **Blackout dates**: Support both single dates and date ranges using the same exception editor as Airline Deals. Blackout = "closed" exception (No sales on these dates).
-
-✅ **Exception inheritance**: Blank fields in exceptions inherit defaults. Never assume zero rooms. To close dates, admin ticks "No sales on these dates".
-
----
-
-## Implementation Notes
-
-- All deal bookings are **demo data only**; no real payment is processed server-side.
-- Bookings are created with status Pending → admin confirms and adds confirmation number/voucher (hotels) or operator confirmation (packages).
-- Admin cannot modify customer-entered details in bookings, only add confirmation/cancellation info.
-- All times and dates are in customer's local timezone (not UTC).
-- No backend payment confirmation; payment flow is UI-only for demo purposes.
-- Booking storage uses browser localStorage for demo (same as airline deals).
+Step 2 builds the Hotel Deals admin list and form only. Step 3 adds the customer hotel search, offers slider and booking queue; Steps 4 and 5 address self-contained package deals and their customer flow. Stop after each numbered step and wait for confirmation. Hotel catalog removal is a final step after the prerequisites above. Package management removal is also deferred until its own impact check and a working replacement.

@@ -1,8 +1,8 @@
-# Airline deals: back-end handover
+# Deals: back-end handover
 
 ## 1. What this is
 
-There are two React apps: the customer website (`aeropoint-express`) and the admin dashboard (`aeropoint-admin`). This handover covers airline deals and the flight-booking flow, not every demo feature in either app.
+There are two React apps: the customer website (`aeropoint-express`) and the admin dashboard (`aeropoint-admin`). The main sections cover airline deals and the flight-booking flow; the hotel-deals section at the end covers the hotel demo. Other features are not covered.
 
 The admin can create, edit, duplicate, pause and activate deals, preview journeys and manage locally stored deal-booking ticketing details. The customer app can show its own sample deals mixed with sample normal flights, display deal segments and show a simulated “Pending ticketing” confirmation. These are separate demos: a deal created in the admin does not appear on the customer site, and a customer demo booking does not appear in the admin.
 
@@ -206,6 +206,8 @@ For an unsuccessful outcome, example request: `{"status":"Cannot ticket","cannot
 
 ## 8. Known issues
 
+- Split the admin bundle by page; the production build warns that the main bundle is very large.
+- This is a front-end design handover. Payment is simulated, bookings are held in memory and lost on reload, the two apps do not share data, and deals are static sample data. The back end must replace these limitations. Existing localStorage-based admin deal and booking screens are described separately above.
 - The project status records unrelated lint issues in the sidebar and `HotelMarkupRules.tsx`, and six npm audit warnings. They were not fixed or independently rechecked in this documentation step.
 - Customer search still has hardcoded display/search defaults and normal flight data; the deal adapter has the eligibility gaps and weekday issue listed above. The existing mismatch report contains conflicting older descriptions of the current ticketing and fare-condition fields.
 
@@ -226,6 +228,115 @@ After integration, create complete, eligible deals and test with controlled date
 - Mixed results: eligible deals and normal flights use the submitted criteria and correct source and prices.
 - Check price changes, duplicate booking/payment events, failed ticketing and deadline refund; verify status, audit, access controls and no browser-only payment confirmation.
 
-## Planned next
+## Hotel deals: demo and proposed back-end interface
 
-Hotel Deals and Tour Package Deals are planned. They will follow the same pattern as Airline Deals, but with their own rules. This document will be extended when their contract file is written.
+The self-contained hotel deal shape and scheduling rules are in [the hotel/package contract](docs/deals-hotels-packages-contract.md). Admin deals live in browser localStorage; customer search and offers use separate sample fixtures, not admin deals. Customer bookings and the admin booking queue are independent in-memory demos and are lost on reload. No payment is collected and no room is reserved. The hotel catalog remains in place. Package Deals have an admin editor only; customer integration is not implemented yet.
+
+The standalone `hotelStayPricing.ts` and its tests are identical copies in both apps until the back end replaces them. Server pricing and availability must be authoritative: validate sales and stay dates, check-in weekday, min/max nights, lead time, room capacity and adult/child distribution, per-room nightly inventory, rate/meal-plan availability, exceptions and cheapest free nights. Blank exception values inherit the relevant room defaults; closed dates stop sales. Requote and atomically validate inventory at booking time, reject stale prices or unavailable rooms explicitly, and snapshot the deal, guests, nightly amounts and terms on the booking. Never trust router state or client prices. Decide how dates and check-in times map to the hotel's time zone.
+
+Pricing now returns structured failure codes and readable messages: `invalid_input`, `room_unavailable`, `offer_unavailable`, `sales_window`, `book_ahead`, `check_in_dates`, `check_in_weekdays`, `minimum_nights`, `maximum_nights`, `blackout`, `no_rooms`, `availability_missing`, `capacity_missing`, `too_many_guests` and `rate_unavailable`. Include the relevant date, limit or weekdays where applicable. A room/meal-plan failure must be returned only after all valid guest allocations fail; an offer-level failure must consider all room types and meal plans. The server must make these decisions authoritatively and return equivalent actionable reasons, not infer an error from a single failed allocation. When multiple rules fail, provide the primary actionable reason and other independently applicable reasons; distinguish room-specific failures.
+
+The details URL carries only `checkIn`, `checkOut` (both `YYYY-MM-DD`), `adults`, `children`, `rooms`, `roomType` (ID) and `mealPlan`; prices, names and contact information are excluded. On load the page checks dates are real and not past, checkout follows check-in, and stay length is 1–30 nights and within the deal minimum/maximum. It accepts 1–5 rooms, 1–10 adults, 0–6 children and at least one adult per room; invalid values are reset with a visible notice. Unknown room/meal options fall back to the first available option, or the first offered option if none is available. The details page reprices on every edit and restores selections from the URL on refresh, Back and new-tab links. Limits and input messages are in customer `src/utils/hotelDealSelection.ts` for reuse by checkout.
+
+Checkout reconstructs the selection and quote from the same URL parameters, including in a new tab or after refresh, and its Change link returns to details with the selection. Missing, malformed, duplicate or unavailable parameters block booking rather than silently accepting a fallback. Prices and contact details are not read from the URL; unrecognized checkout query parameters are removed. Name, email and phone remain in component state and are cleared by refresh; if saved drafts are wanted, the back end must provide them securely.
+
+Before creating an in-memory booking, checkout checks the URL selection has not changed, requotes using today's date, and rejects unavailable selections or changes to currency, tax-inclusion status, total or per-room nightly breakdown. It disables submission and uses a synchronous guard against double submission. This is not an inventory hold or a substitute for server idempotency: the back end must independently validate the selection, price and all nightly inventory atomically at booking time, reject changed prices explicitly, and use an idempotency key.
+
+### Hotel pricing failure messages
+
+The shared pricing module retains these exact detailed messages; `{...}` denotes a value supplied by the quote. Customer details/checkout use the multi-room quote. The customer message adapter replaces the configuration and invalid-input details as noted; raw reasons remain available for the admin preview and configuration logs.
+
+| Code | Detailed pricing message(s) | Customer display |
+| --- | --- | --- |
+| `invalid_input` | “Choose a valid check-in date, 1–365 nights and number of rooms.”; “Check-in cannot be in the past.”; “Choose a valid number of adults and children.”; “Choose 1–8 rooms, at most 32 adults and 32 children, and at least one adult per room.” | Not displayed verbatim. Customer input validation uses “Choose valid dates, with check-in today or later and check-out after check-in.”, “Choose a stay of 1–30 nights.” or “Choose 1–5 rooms, 1–10 adults and 0–6 children, with at least one adult per room.” Any pricing-level `invalid_input` is mapped to “Choose valid dates (1–30 nights), 1–5 rooms, 1–10 adults and 0–6 children, with at least one adult per room.” |
+| `room_unavailable` | “This room type is not available.” | Passed through if received; a missing customer option normally uses the no-options message below. |
+| `offer_unavailable` | “This offer is not currently available.” | Displayed. |
+| `sales_window` | “This offer is not available to book on this date.” | Displayed. |
+| `book_ahead` | “Book at least {limit} day(s) before check-in.” | Displayed, with the correct singular or plural word. |
+| `check_in_dates` | “Check-in must be between {start} and {end}.” | Displayed. |
+| `check_in_weekdays` | “This offer only allows check-in on {weekdays}.”; “No check-in days are available for this offer.” | Displayed. |
+| `minimum_nights` | “This offer requires at least {limit} night(s).” | Displayed, with the correct singular or plural word. |
+| `maximum_nights` | “This offer allows at most {limit} night(s).” | Displayed, with the correct singular or plural word. |
+| `blackout` | “No rooms available on {date}; this date is closed to bookings.” | Displayed. |
+| `no_rooms` | “No rooms available on {date}.”; “Not enough rooms available on {date}.” | Displayed. |
+| `availability_missing` | “Room availability is not set for {date}.” | Never displayed to customers; replaced by “This offer isn't available for your dates.” |
+| `capacity_missing` | “The maximum number of guests for this room has not been set.” | Never displayed to customers; replaced by “This offer isn't available for your dates.” |
+| `too_many_guests` | “Guests exceed this room’s maximum.”; “The selected rooms cannot accommodate {count} guests.” | The first is a single-room/admin-preview message; the second is shown by the customer multi-room quote. |
+| `rate_unavailable` | “The {occupancy} rate is not offered with {meal plan} on {date}.”; “The selected guests cannot be accommodated with the available rates for this room and meal plan.” | The first is a single-room/admin-preview message; the second is shown by the customer multi-room quote. |
+
+Other customer selection/checkout failures are “Some selection details were invalid or missing and have been reset.”, “No room and meal plan is available for this selection.”, “Your selection has changed. Please review it before booking.”, “The price has changed. Please review your selection before booking.” and “Enter your name, email and phone.” Unknown deal IDs show “This offer is unavailable.” Details can prefix room-specific messages with the room name and offer additional applicable reasons under Other availability details.
+
+The shared multi-room pricing function permits 1–365 nights, 1–8 rooms, up to 32 adults and 32 children, with at least one adult per room. Customer details and checkout apply the narrower limits above; customer search retains its existing 365-night, 8-room and 32-adult/child limits. The admin single-room preview uses the pricing function's 365-night limit and room capacity, not the details-page guest/room caps. Per-room quotes are cached only inside one multi-room quote, keyed by adults and children; allocation results are keyed by rooms and remaining adults/children. Both caches are discarded when that quote returns, so changing a deal or dates starts a fresh cache.
+
+Proposed endpoints, not implemented:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/hotel-deals/search` | Search eligible deals by destination, dates, guests and rooms; return matching room/meal-plan quotes and availability. |
+| `GET /api/hotel-deals/featured` | Return ordered public featured offers with cover, from-price and a valid suggested stay. |
+| `GET /api/hotel-deals/{id}` | Public deal details, excluding internal notes. |
+| `POST /api/hotel-deals/{id}/quote` | Validate a selected stay and return authoritative per-room nightly breakdown and total. |
+| `POST /api/hotel-deal-bookings` | Revalidate and create a durable Pending confirmation booking from guest details and a current quote, with idempotency. |
+| `GET /api/hotel-deal-bookings/{id}` | Return the authorized customer's booking and confirmation status. |
+| `GET /api/admin/hotel-deals` and `POST /api/admin/hotel-deals` | Paginated/filterable admin listing and creation. |
+| `GET`, `PATCH` and `DELETE /api/admin/hotel-deals/{id}` | Admin detail, updates and deletion subject to history policy; validate activation. |
+| `POST /api/admin/hotel-deal-images` | Validate and store deal photos with durable references. |
+| `GET /api/admin/hotel-deal-bookings` and `GET /api/admin/hotel-deal-bookings/{id}` | Paginated queue and booking detail shared with the customer flow. |
+| `POST /api/admin/hotel-deal-bookings/{id}/vouchers` | Authorized, validated protected voucher upload and retrieval. |
+| `PATCH /api/admin/hotel-deal-bookings/{id}/confirmation` | Record confirmation number and voucher or refusal reason, validate transitions, and append an authenticated audit event. |
+
+Use real authentication and authorization for admin and customer access, private document storage, durable audit records and explicit validation/upload errors. The local actor role and voucher data URLs are demo-only. Handle notifications and concurrent updates on the server. Integrate real payment only under a separately agreed flow; demo amount paid is zero and is not evidence of payment.
+
+Product-owner decisions: confirm the demo deadline of the earlier of 24 hours after booking and six hours before check-in, clamped to booking time; define hotel time zone and daylight-saving interpretation; decide what happens when confirmation is overdue, and refund/payment handling when a hotel cannot confirm. Also agree status correction/reopening rules, inventory reservation/release, price/tax treatment and whether existing catalog data must be migrated before removal.
+
+## Package deals: admin and proposed back-end interface
+
+The self-contained package model and validation are in [the hotel/package contract](docs/deals-hotels-packages-contract.md). The admin list/editor currently persists only in this browser's localStorage. Customer search, offers and package booking are not implemented. Existing package management remains unchanged. The standalone `src/utils/packageDealPricing.ts` includes its own types and has no browser or React imports; copy it and its tests to the customer app in Step 5, keeping them identical until the server replaces them.
+
+The schedule uses fixed departure ranges and weekdays, default seats and sparse exceptions. Blank exception values inherit defaults; closed dates stop sales; single dates take precedence over ranges and weekday ranges, with the last matching exception winning within a kind. Sharing prices and early-bird prices are per adult and per option, with a deal-wide book-by date and exception overrides. Child bands have individual prices, never early-bird, and may be open-ended; non-occupying infants share a parent's bed but currently count against departure seats. A selected group specifies its room mix and per-room adults/child ages; every room is full and has at least one adult. The departure minimum is informational for each booking, not a minimum individual booking size. Deposit is fixed per traveller or a percentage of each traveller's price; balance and decision dates are offsets from departure.
+
+Pricing returns structured codes `invalid_input`, `offer_unavailable`, `sales_window`, `departure_dates`, `departure_weekdays`, `closed`, `no_seats`, `group_size`, `booking_cutoff`, `room_unavailable`, `room_mix`, `child_age`, `children_per_adult` and `configuration`, with a readable message and date/limit where relevant. A configuration problem returns the customer-safe message “This offer is not available for your selection.”; its `detail` is for admin and server logs only. Server validation and quote calculation must reproduce these rules, apply exception precedence, enforce actual remaining seats and departure-wide group limits, reprice on booking, snapshot terms, and prevent concurrent overselling. The current quote checks only the selected group; it does not reserve or deduct seats.
+
+Proposed endpoints, not implemented:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/admin/package-deals` and `POST /api/admin/package-deals` | Filter/paginate and create self-contained deals. |
+| `GET`, `PATCH` and `DELETE /api/admin/package-deals/{id}` | Read, validate/update, and delete or archive under the agreed history policy. |
+| `POST /api/admin/package-deal-images` | Validate and store photos with durable references. |
+| `GET /api/package-deals/search`, `GET /api/package-deals/featured`, `GET /api/package-deals/{id}` | Search, featured offers and public details. |
+| `POST /api/package-deals/{id}/quote` | Validate departure, allocation, seats and current pricing. |
+| `POST /api/package-deal-bookings` | Atomically recheck and create an idempotent booking. |
+| `GET /api/package-deal-bookings/{id}` | Authorized customer booking status. |
+| `GET /api/admin/package-deal-bookings` and `PATCH /api/admin/package-deal-bookings/{id}` | Admin queue and audited status transitions. |
+
+Open business and technical decisions: what happens when a departure does not reach its minimum by the decision deadline (cancel, move, notify and refund); refund eligibility and timing; how deposit and balance payments, due dates, overdue balances and reconciliation are handled; whether roommate matching is offered and how it affects full-room allocation; whether a single supplement is separate from or represented by the single-room price; whether infants count as departure seats and against group limits; cancellation-tier boundary semantics, currency rounding, inventory holds, departure time zones and notifications. Define package-booking status transitions and archive/history policy before integration. No current preview amount represents payment.
+
+### Package deal details: Step 5a
+
+The customer sample details route `/packages/deals/{id}` is implemented; search integration, checkout, offers and the booking queue are still pending. Its pricing file and shared pricing tests are byte-identical to the admin copies, including the header. The two apps still do not share deal data.
+
+Selection URL parameters are `departure` (YYYY-MM-DD), `adults`, `childAges`, `rooms`, and `alloc`; never include prices, names or contact details. Adults are 1–10, children 0–6, ages 0–120, rooms 1–10 and only offered room types. The departure must be today or later, scheduled, open, have seats, and be within the sales window and booking cutoff. `rooms` groups counts, e.g. `twin-1,single-1`; `alloc` gives each room's adults (`a`), place-occupying children (`c`) and, if present, non-occupying children (`i`), e.g. `a2i1,a1c1`. Entries follow the encoded room order; `childAges` is in room order and is matched by occupancy category. A link omitting `i` places non-occupying children in the first room. Invalid or missing allocation is replaced by a suggested valid one when possible, with a visible message; if none fits, the customer must adjust the selection. Other invalid values fall back with a notice. The page strips unrelated parameters and reprices after refresh, Back and new-tab navigation.
+
+The customer-facing quote messages (`{...}` denotes a substituted value) are:
+
+| Code | Message |
+| --- | --- |
+| `invalid_input` | “Choose valid dates, rooms and traveller ages.”; age input also uses “Enter a valid age from 0 to 120 for each child.” |
+| `offer_unavailable` | “This offer is not currently available.” |
+| `sales_window` | “This offer is not available to book on this date.” |
+| `departure_dates` | “This tour does not depart on the selected date.” |
+| `departure_weekdays` | “This tour departs only on {weekdays}.” |
+| `closed` | “This departure is not available.” |
+| `no_seats` | “Not enough seats on {date}.” |
+| `group_size` | “The maximum group size is {limit} travellers.” |
+| `booking_cutoff` | “Booking closed for this departure.” |
+| `room_unavailable` | “This room type is not offered.” |
+| `room_mix` | “Every room must include at least one adult.”; “Choose rooms with places for everyone in your group.”; “Every {sharing} room needs {number} people. Choose a different room mix.” (or “one person”); “Assign all travellers to the selected rooms.” |
+| `child_age` | “No child price is available for age {age}.” |
+| `children_per_adult` | “A maximum of {limit} children per adult applies.” |
+| `configuration` | “This offer is not available for your selection.” Detailed diagnostics must never be shown to customers. |
+
+Additional selection messages are “Some selection details were invalid or missing and have been reset.”, “The room allocation was invalid or missing. A suitable allocation has been suggested.” and “These travellers do not fit the selected rooms. Change the room mix or allocation.” Unknown IDs show “This offer is unavailable.”
+
+Checkout must reconstruct the selection without trusting the URL for price or contact data, obtain an authoritative server quote, recheck all departure, allocation, pricing and inventory rules atomically before booking, reject changed quotes, and use idempotency to prevent duplicate submissions. Real deposit and balance collection, confirmation when the departure minimum is not reached, and refund timing remain open decisions as listed above.

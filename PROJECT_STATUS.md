@@ -53,14 +53,22 @@ A flight booking platform with a customer website (React, repo: C:\Users\USER\De
 - Early-bird cutoff: one "book by" date per deal; can override per-departure via exceptions
 - Blackout dates: support single dates and date ranges using exceptions editor
 - Exception inheritance: blank fields inherit defaults; never assume zero rooms; "No sales on these dates" to close
+- Amenities: common tick-list plus custom entries; customer filters use the common items.
+- Up to 10 photos, one cover, compressed to about 1200px wide; storage-full errors must preserve the open edits.
+- Room type name and maximum guests (adults and children) required; room description and bed type optional.
+- Package deals embed itinerary, inclusions, exclusions, photos, departure city and meeting point; package management removal is deferred until a hotel-style impact check and a working replacement.
+- Free nights apply once per stay by default; optional repeat for every X nights. The cheapest nights are free.
+- Occupancy pricing: single/double base by adult count, plus each extra adult and child; missing rate means not offered. Availability is per room type.
+- A schedule exception may apply to all room types or selected room types; blank fields inherit each affected room's defaults.
+- Admin preview and customer search use identical copies of one stay-pricing calculation and its tests until the back end replaces it.
 
 ### ✅ Hotel Deals New Data Model (Embedded, Self-Contained)
 ```typescript
 HotelDeal {
-  hotel: { name, address, area, starRating, description, photos[], amenities, checkInTime, checkOutTime, houseRules }
-  roomTypes: { id, name, maxGuests, description }[]
+  hotel: { name, location, starRating, description, photos[], coverPhotoId, amenities, checkInTime, checkOutTime, houseRules }
+  roomTypes: { id, name, maxGuests, description, bedType, defaultRoomsAvailablePerNight }[]
   // Deal promotional info
-  title, description, image, dealType, discount
+  title, description, dealType, discount, stayNights, payNights, repeatFreeNights
   // Deal business logic
   schedule (defaults + exceptions), stayRules, inclusions, cancellationPolicy, taxesAndFees
   salesWindow, featured, displayOrder, status
@@ -71,10 +79,11 @@ HotelDeal {
 ### ✅ Package Deals New Data Model (Embedded, Self-Contained)
 ```typescript
 PackageDeal {
-  // No packageId reference; details embedded (future enhancement)
+  // No packageId reference; details embedded
+  itinerary, inclusions, exclusions, photos, departureCity, meetingPoint
   title, description, image
-  schedule (fixed dates or flexible range, with defaults + exceptions)
-  pricing (base price, room sharing options, child bands, early-bird)
+  schedule (fixed date range and weekdays, with defaults + exceptions)
+  pricing (per-sharing standard and early-bird prices, child bands, deposit)
   inclusionsExclusions
   bookingRequirements (minimum travellers, deposit, balance due date, booking cutoff)
   cancellationScale (penalty tiers)
@@ -83,23 +92,59 @@ PackageDeal {
 // Also self-contained; no dependency on package catalog
 ```
 
-### ✅ Hotel Deals Admin Form (9 Steps)
-1. Hotel Details (name, address, area, photos, amenities, check-in/out, house rules)
-2. Room Types (name, maxGuests, description per room type)
-3. Deal Basic Info (title, description, promotional image)
-4. Deal Type & Discount (percentage/fixed/free-nights/bundle)
-5. Rates (occupancy × meal plan grid)
-6. Stay Rules (dates, weekdays, min/max nights, advance booking, blackouts)
-7. Inclusions & Cancellation (checkboxes, free-cancellation window, refundable)
-8. Schedule & Availability (sales window, availability range, default rooms, exceptions with calendar)
-9. Sales & Display (featured, display order, currency, status)
+### Step 2: Hotel Deals admin
+- Implemented self-contained list and seven-step form, room-specific rates and availability, exceptions, activation validation and sample stay preview.
+- Photos use a selectable cover; quota failures leave edits open. Existing hotel catalog and Airline Deals code remain unchanged.
+- Verification: admin build, focused lint, service tests and browser walkthrough, including a simulated storage-full error. Customer integration and deal bookings remain Step 3.
+- The standalone hotel stay-pricing module is used by the admin preview and copied identically to customer search.
+- Existing single-room schedule exceptions are normalized to the new room selection on read, without rewriting stored data.
+- Older deals stored by the earlier incomplete editor have an incompatible shape; the page reports this without modifying them. A migration is needed before those records can be edited in the new form.
+
+### Step 3: Hotel Deals customer demo and booking queue
+- Customer sample deals appear in hotel search when the dates, guest allocation, rates and room inventory qualify; details show the nightly breakdown and a demo checkout creates an in-memory Pending confirmation booking. Featured hotel offers link to search with a qualifying sample stay prefilled. Common amenity filters apply to deal cards.
+- Hotel Deal Bookings is an independent admin in-memory demo queue with confirmation number, voucher, refusal reason, deadline and status activity. Customer bookings do not sync to it; neither demo survives reload. No payment is taken.
+- The copied pricing module and tests are identical in both repositories. Build and focused hotel tests pass in both; customer lint and targeted admin lint pass. Full admin lint reports pre-existing errors in unrelated files.
+- The customer/admin integration, authoritative prices and availability, durable bookings and protected vouchers require a back end; deadline and refund policy decisions are recorded in HANDOVER.md.
+
+### Before Step 4: presentation and lint baseline
+- Removed the word "demo" from visible customer and admin text while retaining clear sample-data, simulated-payment and in-memory warnings. Legacy seeded catalog descriptions and addresses are presented with updated sample wording on read without changing their identifiers.
+- Customer hotel category labels, links, search tabs and headings use Hotels. No `/stays` routes or URLs were present to rename or redirect; ordinary descriptions of an individual stay remain.
+- Compared the 29 admin lint errors with the last commit. The only modified source file among those errors is the sidebar, whose same lint error is present in the committed version; no new admin lint errors were introduced by the hotel work.
+- Front-end-only limitations are documented under Known issues in HANDOVER.md. Step 4 remains on hold pending confirmation.
+
+### Hotel booking follow-up: Step A
+- Added structured stay-pricing reasons for booking rules, nightly availability, capacity and rates, with readable messages. Multi-room quotes try valid guest allocations before reporting failure.
+- Updated the pricing module and its tests in admin first, then copied them identically to the customer app. Existing customer search still uses its earlier matching allocator.
+
+### Hotel booking follow-up: Step B
+- Customer hotel-deal details now has editable dates, guests and room counts, URL-backed room/meal selection, live pricing and actionable availability reasons. A selection that becomes unavailable stays selected and blocks checkout; the checkout handoff remains compatible with its existing router state.
+- URL values are validated on load with visible reset notices; details limits and messages are shared in the customer selection utility for Step C. Refresh, Back and new-tab links restore the details selection.
+- Added selection and browser tests covering rule messages, price changes, unavailable choices, invalid URL values and navigation. The two pricing modules and their seven shared tests remain identical.
+- Both builds and focused lint pass; all customer and admin tests pass. Builds retain existing large-bundle warnings. Browser tests use an installed Chrome by default (`HOTEL_TEST_BROWSER=msedge` can select Edge).
+- Step B was confirmed before checkout work.
+
+### Hotel booking follow-up: Step C
+- Checkout now reads the URL selection on direct links and refresh, shows the full stay and nightly breakdown, and links back to details. Contact fields remain in memory and clear on refresh.
+- Submission rechecks selection, availability and the displayed price/breakdown; a synchronous guard prevents duplicate in-memory bookings. Confirmation shows the reference and Pending confirmation status.
+- Configuration errors are generic to customers but retain detailed admin/log reasons; customer limit messages match the details and checkout limits. The quote caches are per-call and cannot outlive a quote.
+- Browser tests cover direct links, refresh, Change, unavailable/changed quotes and selection, duplicate submission, configuration messages and a 375px layout. Both builds, focused lint and all hotel tests were run; pricing copies remain identical.
+- No shared back end, actual payment or inventory reservation was added. Wait for confirmation before the next step.
+
+### Step 4: Package Deals admin
+- Added a self-contained Package Deals list and six-step editor under Packages. Existing package management, hotel catalog, Airline Deals and Hotel Deals remain in place.
+- The editor supports gallery compression and cover, itinerary, inclusion/exclusion choices, fixed departures with exceptions, per-sharing/child pricing, deposit, cancellation tiers, activation checks and an explicit-room sample preview. Storage-full errors preserve open edits.
+- The standalone package pricing module validates explicit full-room allocations, early-bird and exception inheritance, child bands, deposits and availability, with structured customer-safe reasons. The minimum travellers threshold applies to the whole departure, not each booking.
+- Admin build, focused package tests and lint are checked for this step; the sidebar's existing lint error remains unrelated. Package customer integration is not implemented. The contract and handover record the server responsibilities and open policy questions.
+
+### Step 5a: Package deal pricing copy and customer details
+- The pricing file and its tests are byte-identical in both apps, including the shared-copy header. The customer uses independent sample deal data.
+- The new customer deal details page edits departure, travellers, ages, room mix and explicit allocation, recalculates price, and restores validated selections from the URL. The URL also preserves non-occupying child assignments without storing prices or personal details.
+- Search results are not integrated yet; checkout, the offers slider and the booking queue remain later stages. The checkout button is disabled until checkout exists.
+- Both builds and changed-file lint passed; package pricing tests pass in both apps. The existing hotel checkout browser test failed when rapid edits retained a one-night checkout date instead of the selected three-night date; no hotel code was changed. Initial parallel browser-suite runs also encountered page-load timeouts.
 
 ## Remaining plan
-- **Wait**: The user will answer the four clarification questions in their next message. Do not start or resume Step 2 before then. The earlier, incomplete Hotel Deals implementation already exists and still needs revision for the self-contained model.
-- **Step 2**: Hotel Deals Admin Form - embed hotel details, build form UI. Leave hotel catalog code unchanged.
-- **Step 3**: Hotel Deals on Customer Site - search results, checkout, deal bookings admin
-- **Step 4**: Package Deals Admin Form (follows same self-contained pattern)
-- **Step 5**: Package Deals on Customer Site
+- **Wait**: Step 5a is complete; wait for confirmation before Step 5b.
+- **Step 5**: Search integration, checkout, offers slider and Package Deal Bookings remain.
 - Final walkthrough after integration: create a hotel deal in admin, book it on customer site, and verify the booking queue, search and offers slider. Package deal walkthrough.
 - Extend handover document when Hotel/Package deal contract is finalized and integration complete.
 - **Final step: Remove the hotel catalog** - only after Hotel Deals works end to end (admin form, customer search results, hotel offers slider and booking queue) and the user has committed the work to Git. Wait for confirmation before this step; do not remove or change hotel catalog code now.
@@ -107,6 +152,7 @@ PackageDeal {
   - Review HotelSettings, HotelMarkupRules and their utilities/settings before deciding whether any can be removed; retain anything still needed by deals or other functionality.
   - Adapt catalog-dependent booking creation and dashboard navigation without losing existing booking records or hotel booking/reporting functionality. Preserve stored catalog data until its disposition is agreed; removing code is not approval to erase data.
   - Keep Hotel Deals and its booking queue, customer hotel search/details/checkout, shared components and data used elsewhere, historical bookings/reports, and Airline Deals. Recheck dependencies and verify builds and affected flows before removal.
+- **Final step: Remove package management** - perform a comparable impact check first, then defer any removal until the self-contained package replacement works end to end and the user approves. Preserve historical bookings and shared functionality.
 
 ## Working rules for the AI
 - One step at a time. Wait for confirmation before the next.
