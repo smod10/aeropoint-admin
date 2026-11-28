@@ -2,6 +2,14 @@
 
 ## Scope and shared patterns
 
+### Seed infrastructure
+
+The canonical seed recipes are in admin `src/seeds/dealSeeds.ts`; `node scripts/copy-deal-seeds.mjs` copies them, the storage helper, parity tests and local placeholder into the sibling customer project. One Africa/Lagos calendar date is resolved at module load and passed to every recipe. Tests inject a fixed date; new loads rebase untouched seeds while stored edits retain their saved dates. Bookings must snapshot actual selections and prices; they must never move when the seed clock moves.
+
+Seeds contain internal `isSeed: true`, not a customer label or an ID convention. Seven airline, nine active hotel, one draft hotel, seven active package and one draft package seed are defined; Umrah seeds are deferred. Customer exports exclude Draft, Paused and Expired records. An existing stored ID wins over its seed, and seed deletion is recorded; copies created by an admin are not marked as seeds. Existing legacy array storage remains readable, with an envelope written on the next change. The two apps have independent browser storage and do not synchronize.
+
+All seed imagery currently references a local geometric placeholder; licensed photographs are pending. Airline terms and some return segments are fictional placeholders, not actual supplier conditions. Dates, availability, prices and early-bird offers are not live. See [the seed plan](SEED_PLAN.md) and [asset inventory](../ASSETS.md).
+
 Hotels and tour packages are self-contained deals, not references to the existing hotel or package catalogs. This is demo-only: no real payment processing, seat holds or production inventory integration. Airline Deals must not be changed. Reuse existing pagination, styling, image-upload and defaults-plus-exceptions patterns where applicable; adapt category-specific fields without changing Airline Deals.
 
 The hotel catalog stays unchanged until Hotel Deals works end to end (admin, customer search, offers slider and booking queue) and the user has committed to Git. Removing it is a final step requiring confirmation. Package management removal is also last, only after an impact check comparable to the hotel impact check and after the replacement works end to end; nothing is removed now.
@@ -149,7 +157,7 @@ Customers select an explicit room mix and assign adults and child ages to each r
 
 ### Customer details (Step 5a)
 
-The sample customer deal details page reprices on changes to departure, adults, child ages, room mix and explicit per-room allocation. The departure selector contains scheduled departures from today onward that are open, have seats, are within the sales window and meet the booking cutoff; the selected group's quote still checks remaining demo seats and all other rules. It shows the allocation, prices, rule, total, deposit, balance due and departure-wide minimum. Checkout is not yet available. Search integration, checkout, offers and the booking queue are later stages.
+The sample customer deal details page reprices on changes to departure, adults, child ages, room mix and explicit per-room allocation. The departure selector contains scheduled departures from today onward that are open, have seats, are within the sales window and meet the booking cutoff; the selected group's quote still checks remaining demo seats and all other rules. It shows the allocation, prices, rule, total, deposit, balance due and departure-wide minimum. Checkout is not yet available. Search integration, checkout, offers and unified booking fulfilment are later stages.
 
 The URL contains `departure` (`YYYY-MM-DD`), `adults` (1–10), `childAges` (comma-separated, 0–6 ages from 0–120), `rooms` (e.g. `twin-1,single-1`; offered sharing types only, at most 10 rooms), and `alloc`. `alloc` has one entry per room, in the encoded room order, with adult count `a`, place-occupying child count `c`, and, when needed, non-occupying child count `i`; e.g. `a2i1,a1c1`. Child ages are encoded in room order and assigned within each occupancy category. Older links without `i` assign non-occupying children to the first room. This extra count preserves an explicit infant-room choice across refresh and new tabs. No prices, names or contact details belong in the URL.
 
@@ -157,7 +165,7 @@ The page validates values, offered rooms, available departure and allocation, in
 
 ### Customer integration and bookings (Step 5b–c, not yet implemented)
 
-Show matching package deals in search and the offers slider. Package Deal Bookings statuses are **Pending confirmation**, **Confirmed**, **Balance due**, **Completed** and **Cancelled**. Show deposit paid and balance due date as demo information; do not implement real payment processing. Bookings should preserve a snapshot of the package and pricing.
+Show matching package deals in search and the offers slider. Package bookings will appear on the single Bookings page, not a separate Package Deal Bookings page; statuses are **Pending confirmation**, **Confirmed**, **Balance due**, **Completed** and **Cancelled**. Show deposit paid and balance due date as demo information; do not implement real payment processing. Bookings should preserve a snapshot of the package and pricing.
 
 The intended normal package flow is `Pending confirmation → Confirmed → Balance due → Completed`; cancellation can be recorded when applicable, subject to the cancellation scale. Deposit and balance values are demonstrative, not evidence of payment.
 

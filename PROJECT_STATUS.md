@@ -149,16 +149,15 @@ PackageDeal {
 - Customer build and changed-file lint passed. All 39 customer tests passed serially with Edge, including 20 rapid-edit iterations for each details page; the hotel checkout browser test also passed three additional consecutive runs. Browser startup was slow and earlier full-suite attempts hit navigation timeouts.
 
 ## Remaining plan
-- **Wait**: Step 5a is complete; wait for confirmation before Step 5b.
-- **Step 5**: Search integration, checkout, offers slider and Package Deal Bookings remain.
-- Final walkthrough after integration: create a hotel deal in admin, book it on customer site, and verify the booking queue, search and offers slider. Package deal walkthrough.
-- Extend handover document when Hotel/Package deal contract is finalized and integration complete.
-- **Final step: Remove the hotel catalog** - only after Hotel Deals works end to end (admin form, customer search results, hotel offers slider and booking queue) and the user has committed the work to Git. Wait for confirmation before this step; do not remove or change hotel catalog code now.
-  - Candidates for removal: catalog-only pages and components (HotelCatalog, HotelList, HotelListingEdit, HotelEdit, HotelRoomForm, HotelInventory, HotelRateCalendar, HotelBulkUpload, PublicHotels), catalog routes/menu links and catalog-only storage, types and demo data, after checking all dependencies.
-  - Review HotelSettings, HotelMarkupRules and their utilities/settings before deciding whether any can be removed; retain anything still needed by deals or other functionality.
-  - Adapt catalog-dependent booking creation and dashboard navigation without losing existing booking records or hotel booking/reporting functionality. Preserve stored catalog data until its disposition is agreed; removing code is not approval to erase data.
-  - Keep Hotel Deals and its booking queue, customer hotel search/details/checkout, shared components and data used elsewhere, historical bookings/reports, and Airline Deals. Recheck dependencies and verify builds and affected flows before removal.
-- **Final step: Remove package management** - perform a comparable impact check first, then defer any removal until the self-contained package replacement works end to end and the user approves. Preserve historical bookings and shared functionality.
+- The [seed plan](docs/SEED_PLAN.md) is approved with overrides: Umrah seeds are deferred; customer `hotel-london` and `package-zanzibar` IDs remain stable; legacy airline IDs use neutral IDs with a lookup mapping; Africa/Lagos is the rolling-date anchor.
+- Step 1 seed infrastructure: canonical recipes and local placeholder, copy script and parity tests, storage overlays that preserve existing IDs and edits, and customer filtering of inactive statuses. Admin and customer deal data remain separate. Fictional airline fare conditions, cabin bags and two return journeys must be replaced before launch.
+- Verification: both production builds and changed-file lint passed; all 47 customer tests passed, including browser tests, and all 41 admin tests passed. Seed/asset parity and package pricing/test copies matched. Both builds retain their large-bundle warnings.
+- **Wait:** do not begin the next step without confirmation. Photos, hotel conversion and search controls, checkout special requests, merged offers, dashboard actions and neutral admin preview labels are not part of this infrastructure step.
+- The previous separate Package Deal Bookings page/stage (c) is cancelled. Package bookings and fulfilment belong on the single Bookings page, with a type filter and Deal label and no booking submenus.
+- Finish the combined seed and hotel-conversion phase with licensed local assets, one hotel-deal flow, merged offers and dashboard actions; retain old pages until final retirement.
+- Then complete package search/checkout, unified Bookings, Umrah, sanitized blog publishing and coupons, each as separately confirmed work. Preserve manual booking and historical records.
+- Banners, hero text, FAQs, visa pages, testimonials and information pages are for a later content tool, except the requested pre-launch safety cleanup.
+- **Final retirement:** after replacements work, a dependency/impact recheck, a Git commit and explicit confirmation, consider removing the old hotel catalog and obsolete customer hotel pages, old tour and Umrah editor/management pages, and customer AdminTours. Export/preserve data and history; first adapt booking creation, dashboard, reports, routes and links. Review hotel settings and markup separately and retain anything still used.
 
 ## Working rules for the AI
 - One step at a time. Wait for confirmation before the next.
