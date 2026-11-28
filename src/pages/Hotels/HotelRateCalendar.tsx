@@ -133,7 +133,7 @@ export default function HotelRateCalendar() {
           <button onClick={() => navigate('/hotels')} aria-label="Back to hotels" className="rounded border border-gray-200 bg-white p-2 text-gray-600 hover:bg-gray-50"><ArrowLeft size={17} /></button>
           <div className="text-sm text-gray-500">Hotels <span className="mx-1.5">›</span> <span className="text-gray-700">{hotel.name}</span> <span className="mx-1.5">›</span> <span className="font-medium text-gray-900">Rates Calendar</span></div>
         </div>
-        <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Hotel #{hotel.id}</span>
+        <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">{hotel.source === 'demo' ? hotel.name : `Hotel #${hotel.id}`}</span>
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">

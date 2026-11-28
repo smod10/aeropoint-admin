@@ -45,15 +45,17 @@ const navItems = [
     subItems: [
       { name: 'Hotel Management', path: '/hotels' },
       { name: 'Hotel Deals', path: '/hotels/deals' },
+      { name: 'Hotel Deal Bookings', path: '/hotels/deal-bookings' },
       { name: 'Hotel Settings', path: '/hotels/settings' },
       { name: 'Hotel Markup', path: '/hotels/markup' }
     ]
   },
   {
-    name: 'Tours',
+    name: 'Packages',
     icon: Package,
     subItems: [
       { name: 'Tour Management', path: '/packages' },
+      { name: 'Package Deals', path: '/packages/deals' },
       { name: 'Tour Settings', path: '/packages/settings' },
     ],
   },

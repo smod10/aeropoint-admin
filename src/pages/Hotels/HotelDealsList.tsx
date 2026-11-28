@@ -3,22 +3,31 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Plus, Edit2, Trash2, Pause, Play, AlertTriangle, Copy } from 'lucide-react';
 import { paginate } from '../../utils/pagination';
 import PaginationControls from '../../components/Shared/PaginationControls';
-import { getHotelDeals, deleteHotelDeal, duplicateHotelDeal, updateHotelDeal, type HotelDeal, type HotelDealStatus } from '../../services/hotelDealsService';
+import { getHotelDeals, getMissingHotelDealDetails, deleteHotelDeal, duplicateHotelDeal, updateHotelDeal, type HotelDeal, type HotelDealStatus } from '../../services/hotelDealsService';
 
 const statuses: HotelDealStatus[] = ['Draft', 'Active', 'Paused', 'Expired'];
 
 export default function HotelDealsList() {
   const navigate = useNavigate();
-  const [deals, setDeals] = useState(() => getHotelDeals());
+  const [initial] = useState(() => {
+    try { return { deals: getHotelDeals(), error: '' }; }
+    catch (error) { return { deals: [], error: error instanceof Error ? error.message : 'Unable to load hotel deals.' }; }
+  });
+  const [deals, setDeals] = useState(initial.deals);
+  const [error, setError] = useState(initial.error);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<HotelDealStatus | 'all'>('all');
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(() => {
+    const stored = Number(localStorage.getItem('aeropoint-hotel-deals-page-size'));
+    return [10, 25, 50, 100].includes(stored) ? stored : 10;
+  });
   const [currentPage, setCurrentPage] = useState(1);
 
   const filtered = useMemo(() => {
     return deals.filter(deal => {
       const matchesSearch = deal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           deal.description.toLowerCase().includes(searchQuery.toLowerCase());
+                           deal.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           deal.hotel.name.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === 'all' || deal.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -28,13 +37,13 @@ export default function HotelDealsList() {
 
   const handleDelete = (id: string) => {
     if (!confirm('Delete this hotel deal? This cannot be undone.')) return;
-    deleteHotelDeal(id);
-    setDeals(getHotelDeals());
+    try { deleteHotelDeal(id); setDeals(getHotelDeals()); setError(''); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not delete the deal.'); }
   };
 
   const handleDuplicate = (id: string) => {
-    duplicateHotelDeal(id);
-    setDeals(getHotelDeals());
+    try { duplicateHotelDeal(id); setDeals(getHotelDeals()); setError(''); }
+    catch (cause) { setError(cause instanceof DOMException && cause.name === 'QuotaExceededError' ? 'Browser storage is full. The deal was not duplicated.' : cause instanceof Error ? cause.message : 'Could not duplicate the deal.'); }
   };
 
   const handleTogglePause = (deal: HotelDeal) => {
@@ -43,8 +52,8 @@ export default function HotelDealsList() {
       alert(`Cannot change status from ${deal.status}`);
       return;
     }
-    updateHotelDeal(deal.id, { status: newStatus });
-    setDeals(getHotelDeals());
+    try { updateHotelDeal(deal.id, { status: newStatus }); setDeals(getHotelDeals()); setError(''); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not change the deal status.'); }
   };
 
   const getStatusBadge = (status: HotelDealStatus) => {
@@ -59,14 +68,12 @@ export default function HotelDealsList() {
 
   const getMissingWarning = (deal: HotelDeal): string | null => {
     if (deal.status !== 'Draft') return null;
-    if (!deal.image) return 'No image';
-    if (!deal.hotelId) return 'No hotel';
-    if (!deal.roomTypeIds.length) return 'No rooms';
-    return null;
+    return getMissingHotelDealDetails(deal)[0] ?? null;
   };
 
   return (
     <div className="space-y-6">
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -139,8 +146,8 @@ export default function HotelDealsList() {
                     <tr key={deal.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-start gap-3">
-                          {deal.image ? (
-                            <img src={deal.image} alt={deal.title} className="w-10 h-10 rounded object-cover shrink-0" />
+                          {deal.hotel.photos.find(photo => photo.id === deal.hotel.coverPhotoId) ? (
+                            <img src={deal.hotel.photos.find(photo => photo.id === deal.hotel.coverPhotoId)?.src} alt={deal.hotel.name} className="w-10 h-10 rounded object-cover shrink-0" />
                           ) : (
                             <div className="w-10 h-10 rounded bg-gray-200 shrink-0" />
                           )}
@@ -155,7 +162,7 @@ export default function HotelDealsList() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-700">{deal.hotelId || '—'}</td>
+                      <td className="px-6 py-4 text-sm text-gray-700">{deal.hotel.name || '—'}</td>
                       <td className="px-6 py-4 text-sm text-gray-700 capitalize">{deal.dealType.replace('-', ' ')}</td>
                       <td className="px-6 py-4">
                         <span className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${getStatusBadge(deal.status)}`}>
@@ -211,7 +218,7 @@ export default function HotelDealsList() {
 
       {/* Pagination */}
       <PaginationControls
-        currentPage={currentPage}
+        currentPage={paginationResult.currentPage}
         pageCount={paginationResult.pageCount}
         totalCount={filtered.length}
         pageSize={rowsPerPage}
@@ -219,6 +226,8 @@ export default function HotelDealsList() {
         onPageSizeChange={(size) => {
           setRowsPerPage(size);
           setCurrentPage(1);
+          try { localStorage.setItem('aeropoint-hotel-deals-page-size', String(size)); }
+          catch { setError('Could not save your rows-per-page preference in browser storage.'); }
         }}
       />
     </div>

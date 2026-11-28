@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hotelConfirmationDeadline, getHotelDealBookings, updateHotelDealBooking } from '../src/services/hotelDealBookings.ts';
+
+test('deadline is the earlier of 24 hours and six hours before check-in, clamped to creation', () => {
+  const arrival = Date.parse('2030-01-10T15:00:00');
+  const far = new Date(arrival - 72 * 3600000).toISOString();
+  const near = new Date(arrival - 10 * 3600000).toISOString();
+  const late = new Date(arrival - 2 * 3600000).toISOString();
+  assert.equal(Date.parse(hotelConfirmationDeadline(far, '2030-01-10', '15:00')), Date.parse(far) + 24 * 3600000);
+  assert.equal(Date.parse(hotelConfirmationDeadline(near, '2030-01-10', '15:00')), arrival - 6 * 3600000);
+  assert.equal(hotelConfirmationDeadline(late, '2030-01-10', '15:00'), late);
+  assert.throws(() => hotelConfirmationDeadline('invalid', '2030-01-10', '15:00'), /Invalid/);
+});
+
+test('confirmation requires number and voucher; refusal requires a reason and is logged', () => {
+  const booking = getHotelDealBookings()[0];
+  assert.throws(() => updateHotelDealBooking(booking.id, 'Confirmed', '', undefined, '', 'admin'), /confirmation number and voucher/);
+  assert.throws(() => updateHotelDealBooking(booking.id, 'Cannot confirm', '', undefined, ' ', 'admin'), /reason/);
+  const updated = updateHotelDealBooking(booking.id, 'Cannot confirm', '', undefined, 'No availability', 'admin');
+  assert.equal(updated.status, 'Cannot confirm');
+  assert.equal(updated.activity[0].from, 'Pending confirmation');
+  assert.equal(updated.activity[0].to, 'Cannot confirm');
+});

@@ -189,7 +189,7 @@ export default function HotelBulkUpload({ onClose, onImported }: Props) {
             <input ref={inputRef} type="file" accept=".csv,text/csv" onChange={handleFile} className="sr-only" />
             {fileName && <span className="text-sm text-gray-600">{fileName} · {rows.length} rows</span>}
           </div>
-          <p className="text-xs text-gray-500">One row per hotel room option: repeat the hotel name and city on extra rows to add more rooms or board options to the same hotel. Use ";" between amenities. Imported data is demo-independent but is not live supplier inventory.</p>
+          <p className="text-xs text-gray-500">One row per hotel room option: repeat the hotel name and city on extra rows to add more rooms or board options to the same hotel. Use ";" between amenities. Imported data is separate from sample records and is not live supplier inventory.</p>
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
           {rows.length > 0 && <>

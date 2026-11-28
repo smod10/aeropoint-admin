@@ -2,71 +2,81 @@ export type HotelDealStatus = 'Draft' | 'Active' | 'Paused' | 'Expired';
 export type HotelDealType = 'percentage-off' | 'fixed-nightly-rate' | 'free-nights' | 'bundle';
 export type MealPlan = 'room-only' | 'breakfast' | 'half-board' | 'full-board';
 export type Occupancy = 'single' | 'double' | 'extra-adult' | 'child';
-
 export type DealExceptionType = 'single-date' | 'date-range' | 'weekday-range';
 
+export const mealPlans: MealPlan[] = ['room-only', 'breakfast', 'half-board', 'full-board'];
+export const occupancies: Occupancy[] = ['single', 'double', 'extra-adult', 'child'];
+export const commonAmenities = ['Wi-Fi', 'Pool', 'Parking', 'Breakfast', 'Air conditioning', 'Gym', 'Spa', 'Airport shuttle', 'Restaurant'];
+
 export interface HotelDealRate {
+  roomTypeId: string;
   occupancy: Occupancy;
   mealPlan: MealPlan;
-  pricePerNightNGN?: number; // Blank means occupancy/meal plan not offered
+  price: number;
 }
 
-export interface HotelDealInclusion {
+export interface HotelDealRoom {
+  id: string;
   name: string;
-  included: boolean;
-}
-
-export interface HotelDealCancellationPolicy {
-  freeUntilDaysBeforeArrival: number;
-  nonRefundableAfter: boolean;
-}
-
-export interface HotelDealStayRules {
-  validCheckInStartDate: string;
-  validCheckInEndDate: string;
-  allowedCheckInWeekdays?: number[];
-  minimumNights: number;
-  maximumNights?: number;
-  blackoutDates?: string[];
-  bookAtLeastDaysInAdvance: number;
+  maxGuests?: number;
+  description: string;
+  bedType: string;
+  defaultRoomsAvailablePerNight?: number;
 }
 
 export interface HotelDealException {
   id: string;
   type: DealExceptionType;
-  date?: string;
-  startDate?: string;
-  endDate?: string;
-  daysOfWeek?: number[];
-  roomsAvailablePerNight?: number; // Blank inherits default
-  rateOverride?: Partial<HotelDealRate>[]; // Blank inherits defaults
-  closed: boolean; // "No sales on these dates" (blackout)
+  date: string;
+  startDate: string;
+  endDate: string;
+  daysOfWeek: number[];
+  roomTypeIds: string[] | null;
+  roomsAvailablePerNight?: number;
+  rates: HotelDealRate[];
+  closed: boolean;
   note: string;
-}
-
-export interface HotelDealSchedule {
-  dateRangeStart: string;
-  dateRangeEnd: string;
-  defaultRoomsAvailablePerNight: number;
-  defaultRates: HotelDealRate[];
-  exceptions: HotelDealException[];
 }
 
 export interface HotelDeal {
   id: string;
-  hotelId: string;
-  roomTypeIds: string[];
+  hotel: {
+    name: string;
+    location: string;
+    starRating?: number;
+    description: string;
+    amenities: string[];
+    photos: { id: string; src: string; alt: string }[];
+    coverPhotoId: string;
+    checkInTime: string;
+    checkOutTime: string;
+    houseRules: string;
+  };
+  roomTypes: HotelDealRoom[];
   title: string;
   description: string;
   dealType: HotelDealType;
   discount?: number;
-  image: string;
-  imageAlt?: string;
+  stayNights?: number;
+  payNights?: number;
+  repeatFreeNights: boolean;
   currency: string;
-  schedule: HotelDealSchedule;
-  stayRules: HotelDealStayRules;
-  inclusions: HotelDealInclusion[];
-  cancellationPolicy: HotelDealCancellationPolicy;
+  schedule: {
+    dateRangeStart: string;
+    dateRangeEnd: string;
+    defaultRates: HotelDealRate[];
+    exceptions: HotelDealException[];
+  };
+  stayRules: {
+    validCheckInStartDate: string;
+    validCheckInEndDate: string;
+    allowedCheckInWeekdays: number[];
+    minimumNights?: number;
+    maximumNights?: number;
+    bookAtLeastDaysInAdvance?: number;
+  };
+  inclusions: string[];
+  cancellationPolicy: { type: 'free-until' | 'non-refundable'; daysBefore?: number };
   taxesAndFeesIncluded: boolean;
   salesStartDate: string;
   salesEndDate: string;
@@ -79,198 +89,115 @@ export interface HotelDeal {
 }
 
 export type HotelDealDraft = Omit<HotelDeal, 'id' | 'createdAt' | 'updatedAt'>;
+const storageKey = 'aeropoint-hotel-deals';
+export const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+export function blankDraft(): HotelDealDraft {
+  return {
+    hotel: { name: '', location: '', description: '', amenities: [], photos: [], coverPhotoId: '', checkInTime: '', checkOutTime: '', houseRules: '' },
+    roomTypes: [], title: '', description: '', dealType: 'fixed-nightly-rate',
+    repeatFreeNights: false, currency: 'NGN',
+    schedule: { dateRangeStart: '', dateRangeEnd: '', defaultRates: [], exceptions: [] },
+    stayRules: { validCheckInStartDate: '', validCheckInEndDate: '', allowedCheckInWeekdays: [0, 1, 2, 3, 4, 5, 6], minimumNights: 1, bookAtLeastDaysInAdvance: 0 },
+    inclusions: [], cancellationPolicy: { type: 'non-refundable' }, taxesAndFeesIncluded: false,
+    salesStartDate: '', salesEndDate: '', featured: false, displayOrder: 0, internalNotes: '', status: 'Draft',
+  };
+}
 
 export function getHotelDeals(): HotelDeal[] {
-  const stored = localStorage.getItem('aeropoint-hotel-deals');
-  return stored ? JSON.parse(stored) : [];
+  const stored = localStorage.getItem(storageKey);
+  if (!stored) return [];
+  const parsed: unknown = JSON.parse(stored);
+  if (!Array.isArray(parsed)) throw new Error('Hotel deals storage is invalid.');
+  if (parsed.some(item => !item || typeof item !== 'object' || !('hotel' in item) || !('roomTypes' in item))) {
+    throw new Error('Earlier hotel deals use an incompatible format. Their data has not been changed; export or migrate it before using this page.');
+  }
+  return (parsed as HotelDeal[]).map(deal => ({
+    ...deal,
+    schedule: {
+      ...deal.schedule,
+      exceptions: deal.schedule.exceptions.map(exception => {
+        const stored = exception as HotelDealException & { roomTypeId?: string };
+        const { roomTypeId, ...rest } = stored;
+        if (rest.roomTypeIds === null || Array.isArray(rest.roomTypeIds)) return rest;
+        if (typeof roomTypeId === 'string') return { ...rest, roomTypeIds: roomTypeId ? [roomTypeId] : [] };
+        throw new Error('A hotel deal exception has an invalid room selection. Its stored data has not been changed.');
+      }),
+    },
+  }));
+}
+
+function assertActive(deal: HotelDealDraft) {
+  if (deal.status === 'Active') {
+    const errors = getMissingHotelDealDetails(deal);
+    if (errors.length) throw new Error(`Cannot activate: ${errors.join('; ')}`);
+  }
 }
 
 export function saveHotelDeal(deal: HotelDealDraft): HotelDeal {
-  const id = `hotel-deal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  assertActive(deal);
   const now = new Date().toISOString();
-  const full: HotelDeal = {
-    ...deal,
-    id,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const deals = getHotelDeals();
-  deals.push(full);
-  localStorage.setItem('aeropoint-hotel-deals', JSON.stringify(deals));
+  const full = { ...deal, id: `hotel-deal-${newId()}`, createdAt: now, updatedAt: now };
+  localStorage.setItem(storageKey, JSON.stringify([...getHotelDeals(), full]));
   return full;
 }
 
 export function updateHotelDeal(id: string, updates: Partial<HotelDeal>): HotelDeal {
   const deals = getHotelDeals();
-  const index = deals.findIndex(d => d.id === id);
-  if (index === -1) throw new Error(`Hotel deal ${id} not found`);
-  const updated = {
-    ...deals[index],
-    ...updates,
-    updatedAt: new Date().toISOString(),
-  };
+  const index = deals.findIndex(deal => deal.id === id);
+  if (index < 0) throw new Error('Hotel deal not found.');
+  const updated = { ...deals[index], ...updates, updatedAt: new Date().toISOString() };
+  assertActive(updated);
   deals[index] = updated;
-  localStorage.setItem('aeropoint-hotel-deals', JSON.stringify(deals));
+  localStorage.setItem(storageKey, JSON.stringify(deals));
   return updated;
 }
 
 export function deleteHotelDeal(id: string): void {
-  const deals = getHotelDeals();
-  const filtered = deals.filter(d => d.id !== id);
-  localStorage.setItem('aeropoint-hotel-deals', JSON.stringify(filtered));
+  localStorage.setItem(storageKey, JSON.stringify(getHotelDeals().filter(deal => deal.id !== id)));
 }
 
 export function duplicateHotelDeal(id: string): HotelDeal {
-  const deals = getHotelDeals();
-  const original = deals.find(d => d.id === id);
-  if (!original) throw new Error(`Hotel deal ${id} not found`);
-  const { id: _, createdAt: __, updatedAt: ___, ...rest } = original;
-  return saveHotelDeal(rest);
+  const original = getHotelDeals().find(deal => deal.id === id);
+  if (!original) throw new Error('Hotel deal not found.');
+  const draft: HotelDealDraft = original;
+  return saveHotelDeal({ ...draft, title: `${draft.title} (copy)`, status: 'Draft' });
 }
 
-export interface HotelDealBooking {
-  id: string;
-  dealId: string;
-  hotelId: string;
-  roomType: string;
-  guestName: string;
-  guestEmail: string;
-  guestPhone: string;
-  checkInDate: string;
-  checkOutDate: string;
-  nights: number;
-  roomCount: number;
-  adults: number;
-  children: number;
-  mealPlan: MealPlan;
-  occupancy: Occupancy;
-  currency: string;
-  nightlyRateNGN: number;
-  totalNGN: number;
-  confirmationStatus: 'Pending confirmation' | 'Confirmed' | 'Cannot confirm' | 'Completed' | 'Cancelled';
-  hotelConfirmationNumber?: string;
-  voucherFile?: { name: string; mimeType: string; dataUrl: string };
-  cannotConfirmReason?: string;
-  createdAt: string;
-  confirmedAt?: string;
-  confirmedBy?: string;
-}
+const whole = (value: number | undefined, min: number) => value !== undefined && Number.isInteger(value) && value >= min;
+const validRange = (start: string, end: string) => !!start && !!end && start <= end;
 
-export function getHotelDealBookings(): HotelDealBooking[] {
-  const stored = localStorage.getItem('aeropoint-hotel-deal-bookings');
-  return stored ? JSON.parse(stored) : [];
-}
-
-export function saveHotelDealBooking(booking: Omit<HotelDealBooking, 'id' | 'createdAt'>): HotelDealBooking {
-  const id = `hotel-booking-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const full: HotelDealBooking = {
-    ...booking,
-    id,
-    createdAt: new Date().toISOString(),
-  };
-  const bookings = getHotelDealBookings();
-  bookings.push(full);
-  localStorage.setItem('aeropoint-hotel-deal-bookings', JSON.stringify(bookings));
-  return full;
-}
-
-export function updateHotelDealBooking(id: string, updates: Partial<HotelDealBooking>): HotelDealBooking {
-  const bookings = getHotelDealBookings();
-  const index = bookings.findIndex(b => b.id === id);
-  if (index === -1) throw new Error(`Hotel deal booking ${id} not found`);
-  const updated = { ...bookings[index], ...updates };
-  bookings[index] = updated;
-  localStorage.setItem('aeropoint-hotel-deal-bookings', JSON.stringify(bookings));
-  return updated;
-}
-
-export function blankDraft(): HotelDealDraft {
-  return {
-    hotelId: '',
-    roomTypeIds: [],
-    title: '',
-    description: '',
-    dealType: 'percentage-off',
-    image: '',
-    imageAlt: '',
-    currency: 'NGN',
-    schedule: {
-      dateRangeStart: '',
-      dateRangeEnd: '',
-      defaultRoomsAvailablePerNight: 10,
-      defaultRates: [],
-      exceptions: [],
-    },
-    stayRules: {
-      validCheckInStartDate: '',
-      validCheckInEndDate: '',
-      allowedCheckInWeekdays: [0, 1, 2, 3, 4, 5, 6],
-      minimumNights: 1,
-      maximumNights: 30,
-      bookAtLeastDaysInAdvance: 0,
-    },
-    inclusions: [
-      { name: 'Breakfast', included: false },
-      { name: 'Transfer', included: false },
-      { name: 'Late Checkout', included: false },
-    ],
-    cancellationPolicy: {
-      freeUntilDaysBeforeArrival: 7,
-      nonRefundableAfter: false,
-    },
-    taxesAndFeesIncluded: false,
-    salesStartDate: '',
-    salesEndDate: '',
-    featured: false,
-    displayOrder: 0,
-    internalNotes: '',
-    status: 'Draft',
-  };
-}
-
-export interface MissingDetail {
-  field: string;
-  message: string;
-}
-
-export function getMissingHotelDealDetails(deal: HotelDealDraft): MissingDetail[] {
-  const missing: MissingDetail[] = [];
-
-  if (!deal.hotelId) missing.push({ field: 'hotelId', message: 'Hotel is required' });
-  if (!deal.roomTypeIds || deal.roomTypeIds.length === 0) {
-    missing.push({ field: 'roomTypeIds', message: 'At least one room type is required' });
+export function getMissingHotelDealDetails(deal: HotelDealDraft): string[] {
+  const errors: string[] = [];
+  if (!deal.hotel.name.trim()) errors.push('Hotel name');
+  if (!deal.hotel.location.trim()) errors.push('Hotel address or area');
+  if (!whole(deal.hotel.starRating, 1) || (deal.hotel.starRating ?? 0) > 5) errors.push('Star rating (1–5)');
+  if (!deal.hotel.description.trim()) errors.push('Hotel description');
+  if (!deal.hotel.checkInTime || !deal.hotel.checkOutTime) errors.push('Check-in and check-out times');
+  if (!deal.hotel.photos.some(photo => photo.id === deal.hotel.coverPhotoId)) errors.push('Cover photo');
+  if (!deal.roomTypes.length || deal.roomTypes.some(room => !room.name.trim() || !whole(room.maxGuests, 1))) errors.push('Room type names and maximum guests');
+  if (deal.roomTypes.some(room => !whole(room.defaultRoomsAvailablePerNight, 1))) errors.push('Positive default rooms per night for each room type');
+  if (!deal.title.trim() || !deal.description.trim()) errors.push('Deal title and description');
+  if (deal.dealType === 'percentage-off' && (deal.discount === undefined || !Number.isFinite(deal.discount) || deal.discount <= 0 || deal.discount > 100)) errors.push('Discount percentage (greater than 0 and at most 100)');
+  if (deal.dealType === 'free-nights' && (!whole(deal.stayNights, 2) || !whole(deal.payNights, 1) || (deal.payNights ?? 0) >= (deal.stayNights ?? 0))) errors.push('Valid stay X / pay Y offer');
+  if (deal.roomTypes.some(room => !deal.schedule.defaultRates.some(rate => rate.roomTypeId === room.id && (rate.occupancy === 'single' || rate.occupancy === 'double')))) errors.push('At least one single or double rate for each room type');
+  if (deal.schedule.defaultRates.some(rate => !Number.isFinite(rate.price) || rate.price < 0)) errors.push('Valid non-negative nightly rates');
+  if (!validRange(deal.schedule.dateRangeStart, deal.schedule.dateRangeEnd)) errors.push('Valid availability date range');
+  if (!validRange(deal.stayRules.validCheckInStartDate, deal.stayRules.validCheckInEndDate)) errors.push('Valid check-in date range');
+  if (!deal.stayRules.allowedCheckInWeekdays.length) errors.push('At least one allowed check-in weekday');
+  if (!whole(deal.stayRules.minimumNights, 1) || (deal.stayRules.maximumNights !== undefined && (!whole(deal.stayRules.maximumNights, 1) || deal.stayRules.maximumNights < (deal.stayRules.minimumNights ?? 1)))) errors.push('Valid minimum and maximum nights');
+  if (!whole(deal.stayRules.bookAtLeastDaysInAdvance, 0)) errors.push('Advance booking days');
+  if (!validRange(deal.salesStartDate, deal.salesEndDate)) errors.push('Valid sales window');
+  if (deal.cancellationPolicy.type === 'free-until' && !whole(deal.cancellationPolicy.daysBefore, 0)) errors.push('Free cancellation deadline');
+  for (const exception of deal.schedule.exceptions) {
+    if ((exception.roomTypeIds !== null && (!exception.roomTypeIds.length || exception.roomTypeIds.some(id => !deal.roomTypes.some(room => room.id === id)))) ||
+      (exception.type === 'single-date' ? !exception.date : !validRange(exception.startDate, exception.endDate)) ||
+      (exception.type === 'weekday-range' && !exception.daysOfWeek.length) ||
+      (exception.roomsAvailablePerNight !== undefined && !whole(exception.roomsAvailablePerNight, 0)) ||
+      exception.rates.some(rate => !Number.isFinite(rate.price) || rate.price < 0)) {
+      errors.push('Complete and valid schedule exceptions');
+      break;
+    }
   }
-  if (!deal.title || deal.title.trim() === '') {
-    missing.push({ field: 'title', message: 'Title is required' });
-  }
-  if (!deal.description || deal.description.trim() === '') {
-    missing.push({ field: 'description', message: 'Description is required' });
-  }
-  if (!deal.image) {
-    missing.push({ field: 'image', message: 'Image is required' });
-  }
-
-  const { schedule, stayRules } = deal;
-  if (!schedule.dateRangeStart || !schedule.dateRangeEnd) {
-    missing.push({ field: 'schedule.dateRange', message: 'Schedule date range is required' });
-  }
-  if (schedule.defaultRates.length === 0) {
-    missing.push({ field: 'schedule.defaultRates', message: 'At least one default rate is required' });
-  }
-  if (schedule.defaultRoomsAvailablePerNight === undefined || schedule.defaultRoomsAvailablePerNight === null) {
-    missing.push({ field: 'schedule.defaultRoomsAvailablePerNight', message: 'Default rooms available per night is required' });
-  }
-
-  if (!stayRules.validCheckInStartDate || !stayRules.validCheckInEndDate) {
-    missing.push({ field: 'stayRules.validCheckInDates', message: 'Valid check-in date range is required' });
-  }
-  if (stayRules.minimumNights === undefined || stayRules.minimumNights < 1) {
-    missing.push({ field: 'stayRules.minimumNights', message: 'Minimum nights must be at least 1' });
-  }
-
-  if (!deal.salesStartDate || !deal.salesEndDate) {
-    missing.push({ field: 'salesWindow', message: 'Sales window (start and end date) is required' });
-  }
-
-  return missing;
+  return errors;
 }

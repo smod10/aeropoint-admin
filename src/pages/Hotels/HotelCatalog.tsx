@@ -116,7 +116,7 @@ export default function HotelCatalog() {
           </div>
         </div>
 
-        <div className="mx-5 mb-4 flex items-start gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><AlertTriangle size={17} className="mt-0.5 shrink-0" /><p>Hotels are managed in this dashboard. Records labelled Demo are sample data, and no rates or availability here come from a live supplier connection.</p></div>
+        <div className="mx-5 mb-4 flex items-start gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><AlertTriangle size={17} className="mt-0.5 shrink-0" /><p>Hotels are managed in this dashboard. Records labelled Sample are sample data, and no rates or availability here come from a live supplier connection.</p></div>
         {message && <p role="status" className="mx-5 mb-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-700">{message}</p>}
         {canManage && selected.size > 0 && <div className="mx-5 mb-4 flex items-center justify-between rounded-lg border border-primary-100 bg-primary-50 px-4 py-2.5 text-sm text-primary-800"><span>{selected.size} selected</span><button onClick={() => remove(hotels.filter(hotel => selected.has(hotel.id)))} className="inline-flex items-center gap-1.5 font-medium text-red-700 hover:text-red-800"><Trash2 size={15} /> Delete selected</button></div>}
 

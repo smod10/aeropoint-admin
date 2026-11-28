@@ -42,12 +42,13 @@ function normalizeRoom(room: StoredRoom): HotelRoom {
 function normalizeHotel(raw: StoredHotel): HotelListing {
   const destination = findDestination(raw.city ?? '');
   const currency = raw.currency && supportedCurrencies.includes(raw.currency) ? raw.currency : raw.id === 'sample-dubai-marina' ? 'USD' : 'NGN';
+  const source = raw.source ?? (raw.id.startsWith('sample-') || raw.id.startsWith('demo-') ? 'demo' : 'manual');
   return {
     id: raw.id,
     name: raw.name,
-    description: plainTextToHtml(raw.description ?? ''),
+    description: plainTextToHtml(source === 'demo' && raw.description === '<p>Demonstration record used to test Hotel Management. Details, rates and availability are sample values, not supplier data.</p>' ? '<p>Sample record. Details, rates and availability are not supplier data.</p>' : raw.description ?? ''),
     translations: raw.translations ?? {},
-    address: raw.address ?? '',
+    address: source === 'demo' && raw.address === `${raw.city} (demo address)` ? `${raw.city} (sample address)` : raw.address ?? '',
     city: raw.city ?? '',
     country: raw.country ?? destination?.country ?? '',
     latitude: raw.latitude ?? destination?.latitude,
@@ -78,7 +79,7 @@ function normalizeHotel(raw: StoredHotel): HotelListing {
     rooms: (raw.rooms ?? []).map(normalizeRoom),
     status: raw.status ?? 'Draft',
     createdAt: raw.createdAt ?? new Date().toISOString(),
-    source: raw.source ?? (raw.id.startsWith('sample-') || raw.id.startsWith('demo-') ? 'demo' : 'manual'),
+    source,
     importBatchId: raw.importBatchId,
     importedAt: raw.importedAt,
   };
@@ -109,8 +110,8 @@ function demoHotel(slug: string, name: string, category: string, city: string, s
     amenities,
     rooms,
     currency: 'USD',
-    description: `<p>Demonstration record used to test Hotel Management. Details, rates and availability are sample values, not supplier data.</p>`,
-    address: `${city} (demo address)`,
+    description: `<p>Sample record. Details, rates and availability are not supplier data.</p>`,
+    address: `${city} (sample address)`,
     status: 'Published',
     createdAt: '2026-10-17T09:00:00.000Z',
     source: 'demo',
@@ -193,7 +194,7 @@ export function createBlankHotel(): HotelListing {
 }
 
 export function hotelSourceLabel(hotel: Pick<HotelListing, 'source' | 'importBatchId'>): string {
-  if (hotel.source === 'demo') return 'Demo data · not live inventory';
+  if (hotel.source === 'demo') return 'Sample data · not live inventory';
   if (hotel.source === 'import') return `Imported${hotel.importBatchId ? ` · ${hotel.importBatchId}` : ''}`;
   return 'Created manually';
 }

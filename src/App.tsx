@@ -38,6 +38,8 @@ import UserTrash from './pages/Users/UserTrash';
 import PackageList from './pages/Packages/PackageList';
 import PackageEdit from './pages/Packages/PackageEdit';
 import PackageSettings from './pages/Packages/PackageSettings';
+import PackageDealsList from './pages/Packages/PackageDealsList';
+import PackageDealEdit from './pages/Packages/PackageDealEdit';
 import UmrahList from './pages/Umrah/UmrahList';
 
 // Blog Module
@@ -67,6 +69,7 @@ import PublicHotels from './pages/Hotels/PublicHotels';
 import HotelSettings from './pages/Hotels/HotelSettings';
 import HotelDealsList from './pages/Hotels/HotelDealsList';
 import HotelDealEdit from './pages/Hotels/HotelDealEdit';
+import HotelDealBookings from './pages/Hotels/HotelDealBookings';
 import HotelMarkupRules from './components/Integrations/HotelMarkupRules';
 import PaymentList from './pages/Payments/PaymentList';
 import Modules from './pages/Integrations/modules';
@@ -121,6 +124,9 @@ export default function App() {
             <Route path="packages" element={<PackageList />} />
             <Route path="packages/edit/:id" element={<PackageEdit />} />
             <Route path="packages/settings" element={<PackageSettings module="tour" />} />
+            <Route path="packages/deals" element={<PackageDealsList />} />
+            <Route path="packages/deals/:id/edit" element={<PackageDealEdit />} />
+            <Route path="packages/deals/new" element={<PackageDealEdit />} />
             <Route path="umrah" element={<UmrahList />} />
             <Route path="umrah/edit/:id" element={<PackageEdit />} />
             <Route path="umrah/settings" element={<PackageSettings module="umrah" />} />
@@ -152,7 +158,10 @@ export default function App() {
             <Route path="hotels/settings" element={<HotelSettings />} />
             <Route path="hotels/markup" element={<HotelMarkupRules />} />
             <Route path="hotels/deals" element={<HotelDealsList />} />
+            <Route path="hotels/deals/:id" element={<HotelDealEdit />} />
             <Route path="hotels/deals/:id/edit" element={<HotelDealEdit />} />
+            <Route path="hotels/deal-bookings" element={<HotelDealBookings />} />
+            <Route path="hotels/deal-bookings/:id" element={<HotelDealBookings />} />
             <Route path="payments" element={<PaymentList />} />
             <Route path="modules" element={<Modules />} /> 
             <Route path="media" element={<MediaLibrary />} />
