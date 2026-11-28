@@ -142,6 +142,12 @@ PackageDeal {
 - Search results are not integrated yet; checkout, the offers slider and the booking queue remain later stages. The checkout button is disabled until checkout exists.
 - Both builds and changed-file lint passed; package pricing tests pass in both apps. The existing hotel checkout browser test failed when rapid edits retained a one-night checkout date instead of the selected three-night date; no hotel code was changed. Initial parallel browser-suite runs also encountered page-load timeouts.
 
+### Hotel and package deal selection follow-up
+- Removed the competing component selection state and URL synchronization effects from both details pages. Selection is derived from the browser URL, and edits merge into the latest URL before navigating; Back and Forward read that same source.
+- Initial links are still validated and normalized with a reset notice. During editing, incomplete selections remain in the URL so the page can display the corresponding pricing or allocation error rather than silently replacing the customer's input.
+- Added browser regressions for rapid edits, URL and field values, Back, Forward, refresh and new tabs on both pages. The existing checkout continues to rebuild and recheck its hotel selection from the URL.
+- Customer build and changed-file lint passed. All 39 customer tests passed serially with Edge, including 20 rapid-edit iterations for each details page; the hotel checkout browser test also passed three additional consecutive runs. Browser startup was slow and earlier full-suite attempts hit navigation timeouts.
+
 ## Remaining plan
 - **Wait**: Step 5a is complete; wait for confirmation before Step 5b.
 - **Step 5**: Search integration, checkout, offers slider and Package Deal Bookings remain.

@@ -207,6 +207,7 @@ For an unsuccessful outcome, example request: `{"status":"Cannot ticket","cannot
 ## 8. Known issues
 
 - Split the admin bundle by page; the production build warns that the main bundle is very large.
+- From the customer project, run `npm run test:browser` for the sequential browser tests. They default to installed Microsoft Edge and use a 90-second navigation timeout; set `HOTEL_TEST_BROWSER=chrome` to use installed Chrome instead. Both browsers have passed tests here, but browser runs have also hit development-server navigation timeouts; one page took about 31 seconds to load from the programmatic Vite dev server on this machine. This is a test/dev-server issue and does not affect the production build.
 - This is a front-end design handover. Payment is simulated, bookings are held in memory and lost on reload, the two apps do not share data, and deals are static sample data. The back end must replace these limitations. Existing localStorage-based admin deal and booking screens are described separately above.
 - The project status records unrelated lint issues in the sidebar and `HotelMarkupRules.tsx`, and six npm audit warnings. They were not fixed or independently rechecked in this documentation step.
 - Customer search still has hardcoded display/search defaults and normal flight data; the deal adapter has the eligibility gaps and weekday issue listed above. The existing mismatch report contains conflicting older descriptions of the current ticketing and fare-condition fields.
