@@ -2,6 +2,8 @@ import airportTimeZones from 'airport-timezone';
 import { getAvailableAirlines } from '../data/airlines';
 import { getAvailableAirports } from '../data/airports';
 import { readManagedBookings } from '../utils/bookingStorage';
+import { dealSeeds } from '../seeds/dealSeeds';
+import { readSeededDeals, writeSeededDeals } from '../seeds/seedStorage';
 
 export type DealStatus = 'Draft' | 'Active' | 'Paused' | 'Expired';
 export type DealTripType = 'One-way' | 'Return';
@@ -83,6 +85,7 @@ export type JourneyMetrics = { stops: number; totalMinutes: number | null; arriv
 
 export type AirlineDeal = {
   id: string;
+  isSeed?: boolean;
   title: string;
   description: string;
   airline: string;
@@ -117,7 +120,7 @@ export type AirlineDeal = {
   updatedAt: string;
 };
 
-export type AirlineDealDraft = Omit<AirlineDeal, 'id' | 'createdAt' | 'updatedAt'>;
+export type AirlineDealDraft = Omit<AirlineDeal, 'id' | 'createdAt' | 'updatedAt' | 'isSeed'>;
 export type DealAirportOption = { code: string; label: string; searchText: string };
 
 export function getMissingDealDetails(deal: Pick<AirlineDeal, 'image' | 'imageAlt' | 'fares' | 'fareConditions' | 'outboundJourney' | 'returnJourney'>): string[] {
@@ -422,62 +425,24 @@ export function hasOverlappingSameTypeExceptions(exceptions: DealScheduleExcepti
   }));
 }
 
-const mockDeals: AirlineDeal[] = [
-  {
-    id: 'deal-lagos-london', title: 'London Winter Escape', description: 'Seasonal return fares from Lagos to London.', airline: 'British Airways', cabin: 'Economy', tripType: 'Return',
-    routes: [{ origin: 'LOS', destination: 'LHR' }], flightNumber: 'BA 074', departureTime: '23:10', arrivalTime: '05:25', stops: 0, baggage: '23 kg checked baggage',
-    travelStartDate: '2026-11-01', travelEndDate: '2027-02-28', fares: { adult: { baseFare: 720000, taxes: 185000 }, child: { baseFare: 570000, taxes: 145000 }, infant: { baseFare: 120000, taxes: 45000 } },
-    currency: 'NGN', seatsAvailable: 18, salesStartDate: '2026-10-01', salesEndDate: '2026-12-31', bookingCutOffHours: 24,
-    image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=480&q=80', featured: true, displayOrder: 1, internalNotes: 'Winter allocation; confirm inventory before ticketing.', status: 'Active', createdAt: '2026-10-01T09:00:00.000Z', updatedAt: '2026-10-18T11:00:00.000Z',
-  },
-  {
-    id: 'deal-abuja-dubai', title: 'Dubai City Break', description: 'Direct return flights for your next Dubai getaway.', airline: 'Emirates', cabin: 'Economy', tripType: 'Return',
-    routes: [{ origin: 'ABV', destination: 'DXB' }], flightNumber: 'EK 786', departureTime: '18:20', arrivalTime: '04:45', stops: 0, baggage: '25 kg checked baggage',
-    travelStartDate: '2026-11-15', travelEndDate: '2027-03-30', fares: { adult: { baseFare: 580000, taxes: 162000 }, child: { baseFare: 460000, taxes: 130000 }, infant: { baseFare: 95000, taxes: 38000 } },
-    currency: 'NGN', seatsAvailable: 9, salesStartDate: '2026-10-10', salesEndDate: '2027-01-15', bookingCutOffHours: 12,
-    image: 'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=480&q=80', featured: true, displayOrder: 2, internalNotes: '', status: 'Active', createdAt: '2026-10-10T09:00:00.000Z', updatedAt: '2026-10-20T11:00:00.000Z',
-  },
-  {
-    id: 'deal-lagos-accra', title: 'Accra Quick Getaway', description: 'A short hop from Lagos to Accra.', airline: 'Africa World Airlines', cabin: 'Economy', tripType: 'One-way',
-    routes: [{ origin: 'LOS', destination: 'ACC' }], flightNumber: 'AW 215', departureTime: '09:30', arrivalTime: '10:40', stops: 0, baggage: '20 kg checked baggage',
-    travelStartDate: '2026-10-25', travelEndDate: '2026-11-20', fares: { adult: { baseFare: 185000, taxes: 42000 }, child: { baseFare: 145000, taxes: 35000 }, infant: { baseFare: 30000, taxes: 12000 } },
-    currency: 'NGN', seatsAvailable: 6, salesStartDate: '2026-10-01', salesEndDate: '2026-11-10', bookingCutOffHours: 6,
-    image: 'https://images.unsplash.com/photo-1576485290814-1c72aa4bbb8e?auto=format&fit=crop&w=480&q=80', featured: false, displayOrder: 3, internalNotes: 'Limited seats.', status: 'Paused', createdAt: '2026-10-02T09:00:00.000Z', updatedAt: '2026-10-19T11:00:00.000Z',
-  },
-  {
-    id: 'deal-lagos-paris-expired', title: 'Paris Spring Fare', description: 'Return fares to Paris for spring travel.', airline: 'Air France', cabin: 'Economy', tripType: 'Return',
-    routes: [{ origin: 'LOS', destination: 'CDG' }], flightNumber: 'AF 149', departureTime: '22:45', arrivalTime: '06:20', stops: 0, baggage: '23 kg checked baggage',
-    travelStartDate: '2026-04-01', travelEndDate: '2026-06-30', fares: { adult: { baseFare: 680000, taxes: 190000 }, child: { baseFare: 530000, taxes: 150000 }, infant: { baseFare: 110000, taxes: 42000 } },
-    currency: 'NGN', seatsAvailable: 0, salesStartDate: '2026-01-01', salesEndDate: '2026-03-20', bookingCutOffHours: 24,
-    image: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=480&q=80', featured: false, displayOrder: 4, internalNotes: '', status: 'Expired', createdAt: '2026-01-01T09:00:00.000Z', updatedAt: '2026-03-21T11:00:00.000Z',
-  },
-];
-
 function makeId(): string {
   return `deal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function saveDeals(deals: AirlineDeal[]): AirlineDeal[] {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(deals));
+  writeSeededDeals(localStorage, STORAGE_KEY, dealSeeds.airlines.map(normalizeDeal), deals);
   return deals;
 }
 
 export function getAirlineDeals(): AirlineDeal[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return mockDeals.map(deal => normalizeDeal({ ...deal, routes: deal.routes.map(route => ({ ...route })) }));
-    const parsed = JSON.parse(stored) as AirlineDeal[];
-    return Array.isArray(parsed) ? parsed.map(normalizeDeal) : mockDeals.map(normalizeDeal);
-  } catch {
-    return mockDeals.map(normalizeDeal);
-  }
+  return readSeededDeals<AirlineDeal>(localStorage, STORAGE_KEY, dealSeeds.airlines).map(normalizeDeal);
 }
 
 export function saveAirlineDeal(draft: AirlineDealDraft, id?: string): AirlineDeal[] {
   const deals = getAirlineDeals();
   const existing = id ? deals.find(deal => deal.id === id) : undefined;
   const now = new Date().toISOString();
-  const nextDeal: AirlineDeal = { ...draft, id: existing?.id ?? makeId(), createdAt: existing?.createdAt ?? now, updatedAt: now };
+  const nextDeal: AirlineDeal = { ...draft, ...(existing?.isSeed ? { isSeed: true } : {}), id: existing?.id ?? makeId(), createdAt: existing?.createdAt ?? now, updatedAt: now };
   if (nextDeal.status === 'Active') {
     const missing = getMissingDealDetails(nextDeal);
     if (missing.length) throw new Error(`Complete these details before saving this Active deal: ${missing.join(', ')}.`);
@@ -502,7 +467,9 @@ export function duplicateAirlineDeal(id: string): AirlineDeal[] {
   const source = deals.find(deal => deal.id === id);
   if (!source) return deals;
   const now = new Date().toISOString();
-  return saveDeals([{ ...source, id: makeId(), title: `${source.title} (Copy)`, status: 'Draft', featured: false, createdAt: now, updatedAt: now }, ...deals]);
+  const copy = { ...source };
+  delete copy.isSeed;
+  return saveDeals([{ ...copy, id: makeId(), title: `${source.title} (Copy)`, status: 'Draft', featured: false, createdAt: now, updatedAt: now }, ...deals]);
 }
 
 export function deleteAirlineDeal(id: string): AirlineDeal[] {

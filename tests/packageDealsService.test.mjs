@@ -60,7 +60,7 @@ test('duplicates, pauses, resumes and deletes without changing the original deal
   assert.equal(updatePackageDeal(original.id, { status: 'Paused' }).status, 'Paused');
   assert.equal(updatePackageDeal(original.id, { status: 'Active' }).status, 'Active');
   deletePackageDeal(duplicate.id);
-  assert.deepEqual(getPackageDeals().map(deal => deal.id), [original.id]);
+  assert.deepEqual(getPackageDeals().filter(deal => !deal.isSeed).map(deal => deal.id), [original.id]);
 });
 
 test('accepts a sale before the departure range even with a long booking cut-off', () => {

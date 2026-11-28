@@ -1,3 +1,6 @@
+import { dealSeeds } from '../seeds/dealSeeds';
+import { readSeededDeals, writeSeededDeals } from '../seeds/seedStorage';
+
 export type HotelDealStatus = 'Draft' | 'Active' | 'Paused' | 'Expired';
 export type HotelDealType = 'percentage-off' | 'fixed-nightly-rate' | 'free-nights' | 'bundle';
 export type MealPlan = 'room-only' | 'breakfast' | 'half-board' | 'full-board';
@@ -40,6 +43,7 @@ export interface HotelDealException {
 
 export interface HotelDeal {
   id: string;
+  isSeed?: boolean;
   hotel: {
     name: string;
     location: string;
@@ -88,7 +92,7 @@ export interface HotelDeal {
   updatedAt: string;
 }
 
-export type HotelDealDraft = Omit<HotelDeal, 'id' | 'createdAt' | 'updatedAt'>;
+export type HotelDealDraft = Omit<HotelDeal, 'id' | 'createdAt' | 'updatedAt' | 'isSeed'>;
 const storageKey = 'aeropoint-hotel-deals';
 export const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -105,14 +109,11 @@ export function blankDraft(): HotelDealDraft {
 }
 
 export function getHotelDeals(): HotelDeal[] {
-  const stored = localStorage.getItem(storageKey);
-  if (!stored) return [];
-  const parsed: unknown = JSON.parse(stored);
-  if (!Array.isArray(parsed)) throw new Error('Hotel deals storage is invalid.');
+  const parsed = readSeededDeals<HotelDeal>(localStorage, storageKey, dealSeeds.hotels);
   if (parsed.some(item => !item || typeof item !== 'object' || !('hotel' in item) || !('roomTypes' in item))) {
     throw new Error('Earlier hotel deals use an incompatible format. Their data has not been changed; export or migrate it before using this page.');
   }
-  return (parsed as HotelDeal[]).map(deal => ({
+  return parsed.map(deal => ({
     ...deal,
     schedule: {
       ...deal.schedule,
@@ -138,7 +139,7 @@ export function saveHotelDeal(deal: HotelDealDraft): HotelDeal {
   assertActive(deal);
   const now = new Date().toISOString();
   const full = { ...deal, id: `hotel-deal-${newId()}`, createdAt: now, updatedAt: now };
-  localStorage.setItem(storageKey, JSON.stringify([...getHotelDeals(), full]));
+  writeSeededDeals(localStorage, storageKey, dealSeeds.hotels, [...getHotelDeals(), full]);
   return full;
 }
 
@@ -149,18 +150,19 @@ export function updateHotelDeal(id: string, updates: Partial<HotelDeal>): HotelD
   const updated = { ...deals[index], ...updates, updatedAt: new Date().toISOString() };
   assertActive(updated);
   deals[index] = updated;
-  localStorage.setItem(storageKey, JSON.stringify(deals));
+  writeSeededDeals(localStorage, storageKey, dealSeeds.hotels, deals);
   return updated;
 }
 
 export function deleteHotelDeal(id: string): void {
-  localStorage.setItem(storageKey, JSON.stringify(getHotelDeals().filter(deal => deal.id !== id)));
+  writeSeededDeals(localStorage, storageKey, dealSeeds.hotels, getHotelDeals().filter(deal => deal.id !== id));
 }
 
 export function duplicateHotelDeal(id: string): HotelDeal {
   const original = getHotelDeals().find(deal => deal.id === id);
   if (!original) throw new Error('Hotel deal not found.');
-  const draft: HotelDealDraft = original;
+  const draft = { ...original };
+  delete draft.isSeed;
   return saveHotelDeal({ ...draft, title: `${draft.title} (copy)`, status: 'Draft' });
 }
 

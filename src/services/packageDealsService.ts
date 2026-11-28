@@ -1,6 +1,8 @@
 import { packageSharingTypes } from '../types/packageDeal';
 import type { PackageDeal, PackageDealDraft } from '../types/packageDeal';
 import { packageDateOffset } from '../utils/packageDealPricing';
+import { dealSeeds } from '../seeds/dealSeeds';
+import { readSeededDeals, writeSeededDeals } from '../seeds/seedStorage';
 
 const storageKey = 'aeropoint-package-deals';
 export const packageDealId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -113,11 +115,9 @@ export function packageDealIssues(deal: PackageDealDraft): { missing: string[]; 
 }
 
 export function getPackageDeals(): PackageDeal[] {
-  const stored = localStorage.getItem(storageKey);
-  if (!stored) return [];
-  const parsed: unknown = JSON.parse(stored);
-  if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item !== 'object' || !('schedule' in item) || !('pricing' in item))) throw new Error('Package deals storage is invalid. The saved data has not been changed.');
-  return parsed as PackageDeal[];
+  const parsed = readSeededDeals<PackageDeal>(localStorage, storageKey, dealSeeds.packages);
+  if (parsed.some(item => !item || typeof item !== 'object' || !('schedule' in item) || !('pricing' in item))) throw new Error('Package deals storage is invalid. The saved data has not been changed.');
+  return parsed;
 }
 
 function assertValid(deal: PackageDealDraft): void {
@@ -130,7 +130,7 @@ export function savePackageDeal(deal: PackageDealDraft): PackageDeal {
   assertValid(deal);
   const now = new Date().toISOString();
   const full = { ...deal, id: `package-deal-${packageDealId()}`, createdAt: now, updatedAt: now };
-  localStorage.setItem(storageKey, JSON.stringify([...getPackageDeals(), full]));
+  writeSeededDeals(localStorage, storageKey, dealSeeds.packages, [...getPackageDeals(), full]);
   return full;
 }
 
@@ -141,16 +141,18 @@ export function updatePackageDeal(id: string, updates: Partial<PackageDeal>): Pa
   const updated = { ...deals[index], ...updates, updatedAt: new Date().toISOString() };
   assertValid(updated);
   deals[index] = updated;
-  localStorage.setItem(storageKey, JSON.stringify(deals));
+  writeSeededDeals(localStorage, storageKey, dealSeeds.packages, deals);
   return updated;
 }
 
 export function duplicatePackageDeal(id: string): PackageDeal {
   const deal = getPackageDeals().find(item => item.id === id);
   if (!deal) throw new Error('Package deal not found.');
-  return savePackageDeal({ ...deal, title: `${deal.title} (copy)`, status: 'Draft', featured: false });
+  const draft = { ...deal };
+  delete draft.isSeed;
+  return savePackageDeal({ ...draft, title: `${deal.title} (copy)`, status: 'Draft', featured: false });
 }
 
 export function deletePackageDeal(id: string): void {
-  localStorage.setItem(storageKey, JSON.stringify(getPackageDeals().filter(deal => deal.id !== id)));
+  writeSeededDeals(localStorage, storageKey, dealSeeds.packages, getPackageDeals().filter(deal => deal.id !== id));
 }

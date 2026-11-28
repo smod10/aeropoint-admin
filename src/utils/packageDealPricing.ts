@@ -74,6 +74,7 @@ export interface PackageDealDraft {
 
 export interface PackageDeal extends PackageDealDraft {
   id: string;
+  isSeed?: boolean;
   createdAt: string;
   updatedAt: string;
 }
