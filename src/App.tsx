@@ -65,6 +65,8 @@ import HotelRateCalendar from './pages/Hotels/HotelRateCalendar';
 import HotelListingEdit from './pages/Hotels/HotelListingEdit';
 import PublicHotels from './pages/Hotels/PublicHotels';
 import HotelSettings from './pages/Hotels/HotelSettings';
+import HotelDealsList from './pages/Hotels/HotelDealsList';
+import HotelDealEdit from './pages/Hotels/HotelDealEdit';
 import HotelMarkupRules from './components/Integrations/HotelMarkupRules';
 import PaymentList from './pages/Payments/PaymentList';
 import Modules from './pages/Integrations/modules';
@@ -149,6 +151,8 @@ export default function App() {
             <Route path="hotels/edit/:id" element={<HotelListingEdit />} />
             <Route path="hotels/settings" element={<HotelSettings />} />
             <Route path="hotels/markup" element={<HotelMarkupRules />} />
+            <Route path="hotels/deals" element={<HotelDealsList />} />
+            <Route path="hotels/deals/:id/edit" element={<HotelDealEdit />} />
             <Route path="payments" element={<PaymentList />} />
             <Route path="modules" element={<Modules />} /> 
             <Route path="media" element={<MediaLibrary />} />

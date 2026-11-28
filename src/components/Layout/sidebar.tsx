@@ -44,6 +44,7 @@ const navItems = [
     icon: Building2,
     subItems: [
       { name: 'Hotel Management', path: '/hotels' },
+      { name: 'Hotel Deals', path: '/hotels/deals' },
       { name: 'Hotel Settings', path: '/hotels/settings' },
       { name: 'Hotel Markup', path: '/hotels/markup' }
     ]
