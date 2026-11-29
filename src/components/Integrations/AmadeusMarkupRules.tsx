@@ -495,7 +495,7 @@ export default function AmadeusMarkupRules({ moduleId, currency, defaults }: { m
     </div>
 
     <section className="border-t border-gray-100 p-5">
-      <div className="mb-3"><h3 className="text-sm font-semibold text-gray-800">Test a search</h3><p className="mt-1 text-xs text-gray-500">Check rule selection and final B2C price for a sample search.</p></div>
+      <div className="mb-3"><h3 className="text-sm font-semibold text-gray-800">Test a search</h3><p className="mt-1 text-xs text-gray-500">Check rule selection and final B2C price for a preview search.</p></div>
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <label className={labelClass}>Airline IATA code<input list={`amadeus-test-airlines-${moduleId}`} value={testAirlineCode} onChange={event => setTestAirlineCode(event.target.value.toUpperCase())} placeholder="Any" className={`mt-1 ${inputClass}`} /><datalist id={`amadeus-test-airlines-${moduleId}`}>{getAvailableAirlines().map(airline => <option key={airline.code} value={airline.code}>{airline.name}</option>)}</datalist></label>
         <LocationPicker key={`test-origin-${testOrigin?.label ?? 'blank'}`} label="From" value={testOrigin} onChange={setTestOrigin} />
@@ -540,7 +540,7 @@ export default function AmadeusMarkupRules({ moduleId, currency, defaults }: { m
           </div>
 
           <section className="mt-4 rounded-lg border border-blue-100 bg-blue-50/40 p-4">
-            <div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-xs font-semibold text-gray-800">Live price preview</h3><p className="mt-1 text-[11px] text-gray-500">Uses this rule, the default tax, and the configured minimum margin.</p></div><label className={labelClass}>Sample published fare<input type="number" min="0" step="0.01" value={sampleFare} onChange={event => setSampleFare(Math.max(0, Number(event.target.value)))} className={`mt-1 ${inputClass}`} /></label></div>
+            <div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-xs font-semibold text-gray-800">Live price preview</h3><p className="mt-1 text-[11px] text-gray-500">Uses this rule, the default tax, and the configured minimum margin.</p></div><label className={labelClass}>Published fare for preview<input type="number" min="0" step="0.01" value={sampleFare} onChange={event => setSampleFare(Math.max(0, Number(event.target.value)))} className={`mt-1 ${inputClass}`} /></label></div>
             <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4"><div><p className="text-[10px] uppercase text-gray-500">Our cost</p><p className="mt-1 text-sm font-semibold text-gray-800">{money(preview.ourCost)}</p></div><div><p className="text-[10px] uppercase text-gray-500">Customer price</p><p className="mt-1 text-sm font-semibold text-gray-800">{money(preview.customerPrice)}</p></div><div><p className="text-[10px] uppercase text-gray-500">Our margin</p><p className="mt-1 text-sm font-semibold text-gray-800">{money(preview.marginAmount)}</p></div><div><p className="text-[10px] uppercase text-gray-500">Margin %</p><p className="mt-1 text-sm font-semibold text-gray-800">{preview.marginPercent.toFixed(2)}%</p></div></div>
             {pricingBelowMinimumMargin(preview, defaults.minimumMarginPercent) && <p role="alert" className="mt-3 text-xs font-medium text-amber-800">Warning: margin is below the {defaults.minimumMarginPercent}% minimum.</p>}
           </section>
