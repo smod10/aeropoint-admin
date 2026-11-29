@@ -91,9 +91,10 @@ test('package seeds validate, enforce Saturday, cutoff, blackout and early bird'
   }
 });
 
-test('airline seeds satisfy activation and return searches over the rolling clock', async () => {
+test('airline seeds satisfy activation and return journeys over the rolling clock', async () => {
   const { getMissingDealDetails, calculateJourneyMetrics } = await importFile(admin, 'src', 'services', 'airlineDealsService.ts');
-  const { adaptDealsToSearchResults } = await importFile(customer, 'src', 'utils', 'dealFlightAdapter.ts');
+  // The customer suite exercises its adapter with its own dependencies.
+  const adapter = root === customer ? await importFile(customer, 'src', 'utils', 'dealFlightAdapter.ts') : undefined;
   for (const offset of [0, 30, 90]) {
     const today = offsetDate(fixed, offset);
     const airlines = resolveDealSeeds(today).airlines;
@@ -104,7 +105,7 @@ test('airline seeds satisfy activation and return searches over the rolling cloc
       const returnDate = offsetDate(departureDate, 7);
       const segment = deal.outboundJourney.segments[0];
       const criteria = { origin: segment.origin, destination: segment.destination, departureDate, returnDate, tripType: 'Return', passengerCount: 1, today };
-      assert.equal(adaptDealsToSearchResults([deal], criteria).length, 1, id);
+      if (adapter) assert.equal(adapter.adaptDealsToSearchResults([deal], criteria).length, 1, id);
       const outbound = calculateJourneyMetrics(deal.outboundJourney, departureDate);
       const inbound = calculateJourneyMetrics(deal.returnJourney, returnDate);
       const expected = id === 'deal-abuja-dubai' ? [445, 480] : offset === 90 ? [375, 420] : [435, 360];
@@ -114,7 +115,7 @@ test('airline seeds satisfy activation and return searches over the rolling cloc
     const returned = airlines.find(deal => deal.id === 'deal-lagos-london');
     assert.ok(direct.schedule.defaultAdultPrice < returned.schedule.defaultAdultPrice);
     assert.ok(airlines.every(deal => !deal.id.includes('demo')));
-    assert.equal(adaptDealsToSearchResults(airlines.filter(deal => deal.status !== 'Active'), { origin: 'LOS', destination: 'ACC', departureDate: offsetDate(today, 10), returnDate: '', tripType: 'One-way', passengerCount: 1, today }).length, 0);
+    if (adapter) assert.equal(adapter.adaptDealsToSearchResults(airlines.filter(deal => deal.status !== 'Active'), { origin: 'LOS', destination: 'ACC', departureDate: offsetDate(today, 10), returnDate: '', tripType: 'One-way', passengerCount: 1, today }).length, 0);
   }
 });
 
