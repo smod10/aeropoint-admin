@@ -160,8 +160,10 @@ PackageDeal {
 - The previous separate Package Deal Bookings page/stage (c) is cancelled. Package bookings and fulfilment belong on the single Bookings page, with a type filter and Deal label and no booking submenus.
 - Step 2c: deal preview labels, the hotel booking notice and its fictional guest, and Amadeus preview wording have been updated.
 - Step 2c verification: both builds and all 42 admin and 57 customer tests passed. Customer lint passed; admin full lint matches the existing 29-error, one-warning baseline exactly, with no diagnostics in changed files.
+- Step 3: package deal search carries destination, departure and adult traveller count alongside unchanged ordinary package results. Details link to URL-reconstructed checkout with a recheck, simulated deposit and in-memory confirmation; customer bookings do not reach admin and no payment is taken.
+- Step 3 verification: customer build and changed-file lint passed; 25 affected tests passed in the initial run, and the checkout browser test passed after correcting two test-selector assertions. The build retains its large-bundle warning.
 - Finish the combined seed and hotel-conversion phase with licensed local assets; retain old pages until final retirement.
-- Then complete package search/checkout, unified Bookings, Umrah, sanitized blog publishing and coupons, each as separately confirmed work. Preserve manual booking and historical records.
+- Then complete unified Bookings, Umrah, sanitized blog publishing and coupons, each as separately confirmed work. Preserve manual booking and historical records.
 - Banners, hero text, FAQs, visa pages, testimonials and information pages are for a later content tool, except the requested pre-launch safety cleanup.
 - **Final retirement:** after replacements work, a dependency/impact recheck, a Git commit and explicit confirmation, consider removing the old hotel catalog and obsolete customer hotel pages, old tour and Umrah editor/management pages, and customer AdminTours. Export/preserve data and history; first adapt booking creation, dashboard, reports, routes and links. Review hotel settings and markup separately and retain anything still used.
 
