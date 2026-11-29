@@ -1,4 +1,5 @@
 import { lagosToday, offsetDate } from '../seeds/dealSeeds';
+import { readAdminDealBookings, saveAdminDealBooking } from './adminDealBookingStorage';
 
 export type PackageBookingStatus = 'Pending confirmation' | 'Confirmed' | 'Balance due' | 'Completed' | 'Cancelled';
 export type CancellationType = 'Customer cancelled' | 'Operator could not confirm';
@@ -16,6 +17,9 @@ export type PackageDealBooking = {
   confirmationReference?: string; document?: PackageDocument;
   cancellation?: { type: CancellationType; reason: string; charge: number; chargePercent: number; refundableDeposit: number };
   activity: { at: string; actor: string; action: string }[];
+  source?: 'Admin';
+  payment?: { amount: number; method: string; date: string };
+  quoteSnapshot?: unknown;
 };
 
 export const packageBookingSettings = { balanceDueWindowDays: 7, documentMaxBytes: 2 * 1024 * 1024 } as const;
@@ -49,7 +53,7 @@ let bookings: PackageDealBooking[] = fixtures.map(({ names, paid, ...item }) => 
   activity: [],
 }));
 
-export function getPackageDealBookings(): readonly PackageDealBooking[] { return bookings; }
+export function getPackageDealBookings(): readonly PackageDealBooking[] { return [...bookings, ...readAdminDealBookings().packages]; }
 
 const validDate = (date: string) => {
   try { return offsetDate(date, 0) === date; } catch { return false; }
@@ -147,9 +151,10 @@ export function applyPackageBookingAction(booking: PackageDealBooking, action: A
 }
 
 export function updatePackageDealBooking(id: string, action: Action, actor: string, now = new Date()): PackageDealBooking {
-  const booking = bookings.find(item => item.id === id);
+  const booking = getPackageDealBookings().find(item => item.id === id);
   if (!booking) throw new Error('Package booking not found.');
   const updated = applyPackageBookingAction(booking, action, actor, now);
-  bookings = bookings.map(item => item.id === id ? updated : item);
+  if (booking.source === 'Admin') saveAdminDealBooking('packages', updated, false);
+  else bookings = bookings.map(item => item.id === id ? updated : item);
   return updated;
 }

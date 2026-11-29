@@ -12,6 +12,8 @@ import DashboardHome from './pages/Dashboard/DashboardHome';
 import UnifiedBookings from './pages/Bookings/UnifiedBookings';
 import UnifiedBookingDetail, { LegacyBookingTypeRedirect, LegacyDealBookingRedirect } from './pages/Bookings/UnifiedBookingDetail';
 import BookingCreate from './pages/Bookings/BookingCreate';
+import BookingTypePicker from './pages/Bookings/BookingTypePicker';
+import CreateDealBooking from './pages/Bookings/CreateDealBooking';
 import BookingDetails from './pages/Bookings/BookingDetails';
 import BookingEdit from './pages/Bookings/BookingEdit';
 import InvoiceView from './pages/Bookings/InvoiceView';
@@ -93,7 +95,8 @@ export default function App() {
             <Route path="bookings/deals" element={<LegacyDealBookingRedirect type="flight" />} />
             <Route path="bookings/deals/:id" element={<LegacyDealBookingRedirect type="flight" />} />
             <Route path="bookings/record/:source/:id" element={<UnifiedBookingDetail />} />
-            <Route path="bookings/create" element={<BookingCreate />} />
+            <Route path="bookings/create" element={<BookingTypePicker />} />
+            <Route path="bookings/create/deal/:dealType" element={<CreateDealBooking />} />
             <Route path="bookings/create/:bookingType" element={<BookingCreate />} />
             <Route path="bookings/view/:id" element={<BookingDetails />} />
             <Route path="bookings/edit/:id" element={<BookingEdit />} />

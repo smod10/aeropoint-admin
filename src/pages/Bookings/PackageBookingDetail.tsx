@@ -72,7 +72,7 @@ export default function PackageBookingDetail({ id }: { id: string }) {
       <h1 className="mt-3 text-2xl font-bold">Booking {booking.id}</h1>
       <p>{booking.status} · Deal{booking.status === 'Pending confirmation' && <> · <span className={Date.parse(deadline) < now ? 'font-semibold text-red-700' : ''}>{countdown(deadline, now)}</span></>}</p>
     </header>
-    <p className="text-sm text-gray-600">Fictional demo records only; no payment or refund is processed. Changes are lost on reload.</p>
+    <p className="text-sm text-gray-600">Bookings and changes here are stored in this browser only; they do not reach the customer site or other devices yet.</p>
     {notice && <p role="status" className="rounded-lg bg-amber-50 p-4 text-sm">{notice}</p>}
     <div className="grid gap-4 sm:grid-cols-3">
       <section className="rounded-lg border bg-white p-4"><h2 className="font-semibold">Customer</h2><p>{booking.customerName} · {booking.email} · {booking.phone}</p></section>

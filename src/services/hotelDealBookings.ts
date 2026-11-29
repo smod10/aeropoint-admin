@@ -1,3 +1,5 @@
+import { readAdminDealBookings, saveAdminDealBooking } from './adminDealBookingStorage';
+
 export const hotelConfirmationSettings = { confirmationHours: 24, checkInBufferHours: 6 } as const;
 export type HotelBookingStatus = 'Pending confirmation' | 'Confirmed' | 'Cannot confirm';
 export type HotelVoucher = { name: string; mimeType: string; dataUrl: string };
@@ -10,6 +12,9 @@ export type HotelBooking = {
   nightly: { date: string; amount: number; free: boolean }[];
   confirmationNumber?: string; voucher?: HotelVoucher; reason?: string;
   activity: { at: string; actor: string; from: HotelBookingStatus; to: HotelBookingStatus }[];
+  source?: 'Admin';
+  payment?: { amount: number; method: string; date: string };
+  quoteSnapshot?: unknown;
 };
 
 export function hotelConfirmationDeadline(createdAt: string, checkIn: string, checkInTime: string): string {
@@ -35,10 +40,10 @@ let bookings: HotelBooking[] = [{
   nightly: [{ date: checkIn, amount: 95000, free: true }, { date: localDateOffset(6), amount: 95000, free: false }, { date: localDateOffset(7), amount: 95000, free: false }], activity: [],
 }];
 
-export function getHotelDealBookings(): HotelBooking[] { return bookings; }
+export function getHotelDealBookings(): HotelBooking[] { return [...bookings, ...readAdminDealBookings().hotels]; }
 
 export function updateHotelDealBooking(id: string, status: HotelBookingStatus, confirmationNumber: string, voucher: HotelVoucher | undefined, reason: string, actor: string): HotelBooking {
-  const booking = bookings.find(item => item.id === id);
+  const booking = getHotelDealBookings().find(item => item.id === id);
   if (!booking) throw new Error('Hotel deal booking not found.');
   if (status === 'Confirmed' && (!confirmationNumber.trim() || !voucher)) throw new Error('A hotel confirmation number and voucher are required.');
   if (status === 'Cannot confirm' && !reason.trim()) throw new Error('Enter a reason why the hotel could not confirm.');
@@ -46,6 +51,7 @@ export function updateHotelDealBooking(id: string, status: HotelBookingStatus, c
     ...booking, status, confirmationNumber: confirmationNumber.trim(), voucher, reason: reason.trim(),
     activity: status === booking.status ? booking.activity : [...booking.activity, { at: new Date().toISOString(), actor, from: booking.status, to: status }],
   };
-  bookings = bookings.map(item => item.id === id ? updated : item);
+  if (booking.source === 'Admin') saveAdminDealBooking('hotels', updated, false);
+  else bookings = bookings.map(item => item.id === id ? updated : item);
   return updated;
 }

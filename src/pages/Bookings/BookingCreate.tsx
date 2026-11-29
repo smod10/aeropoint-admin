@@ -6,7 +6,6 @@ import { mockPackages } from '../../data/mockPackages';
 import { mockUsers } from '../../data/mockUsers';
 import { generateDealDepartures, getAirlineDeals, getCustomerSearchDepartures } from '../../services/airlineDealsService';
 import { findManagedBooking, makeManagedBookingId, saveManagedBooking } from '../../utils/bookingStorage';
-import { readHotelListings } from '../../utils/hotelStorage';
 import { canManageTeam, getCurrentActorRole } from '../../utils/accountAccess';
 import type { BookingType, ManagedBooking } from '../../types/booking';
 
@@ -107,7 +106,6 @@ export default function BookingCreate() {
 
   const filteredCustomers = customers.filter(customer => `${customer.firstName} ${customer.lastName} ${customer.email}`.toLowerCase().includes(customerSearch.toLowerCase()));
   const packages = mockPackages.filter(item => bookingType === 'umrah' ? item.module === 'umrah' : item.module === 'tour');
-  const hotels = readHotelListings().filter(hotel => hotel.status === 'Published');
   const activeFields = fieldsByType[bookingType] ?? fieldsByType.flights;
   const selectedDeal = airlineDeals.find(deal => deal.id === details.airlineDealId);
   const linkedDealDepartures = selectedDeal
@@ -190,8 +188,8 @@ export default function BookingCreate() {
 
   const renderField = (field: Field) => {
     const packagesForType = packages.map(item => item.title);
-    const selectedHotel = hotels.find(hotel => hotel.name === details.hotel);
-    const options = field.key === 'package' ? packagesForType : field.key === 'hotel' ? hotels.map(item => item.name) : field.key === 'room' && bookingType === 'hotels' ? selectedHotel?.rooms?.map(room => room.name) ?? [] : field.options;
+    const options = field.key === 'package' ? packagesForType : field.options;
+    if (field.key === 'airlineDealId' && !existing?.dealId && !existing?.details.airlineDealId) return null;
     if (field.key === 'passengerCount' && !details.airlineDealId) return null;
     if (field.key === 'airlineDealId') return <label key={field.key} className="text-sm font-medium text-gray-700">{field.label}<select value={details.airlineDealId || ''} onChange={event => {
       const dealId = event.target.value;

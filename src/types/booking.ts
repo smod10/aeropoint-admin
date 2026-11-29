@@ -39,6 +39,9 @@ export type ManagedBooking = {
   ticketedAt?: string;
   cannotTicketReason?: string;
   ticketingActivity?: TicketingActivity[];
+  source?: 'Admin';
+  payment?: { amount: number; method: string; date: string };
+  quoteSnapshot?: unknown;
   createdAt: string;
   details: Record<string, string>;
 };
