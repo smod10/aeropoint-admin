@@ -1,6 +1,6 @@
 import { mockBookings } from '../data/mockBookings';
 import { getHotelDealBookings } from '../services/hotelDealBookings';
-import { getPackageDealBookings } from '../services/packageDealBookings';
+import { getPackageDealBookings, packagePaymentState } from '../services/packageDealBookings';
 import { readManagedBookings } from './bookingStorage';
 import type { ManagedBooking } from '../types/booking';
 
@@ -10,7 +10,7 @@ export type UnifiedBooking = {
   key: string; source: BookingSource; sourceId: string; type: UnifiedBookingType;
   deal?: { id: string; type: 'flight' | 'hotel' | 'package' };
   customer: string; email: string; amount: number; currency: string;
-  payment: string; status: string; bookingStatus?: string; createdAt: string;
+  payment: string; status: string; statusDetail?: string; bookingStatus?: string; createdAt: string;
 };
 type Override = { bookingStatus?: string; paymentStatus?: string; price?: string; customerName?: string; customerEmail?: string };
 
@@ -60,7 +60,8 @@ export function readUnifiedBookings(): UnifiedBooking[] {
   const packages: UnifiedBooking[] = getPackageDealBookings().map(booking => ({
     key: `package:${booking.id}`, source: 'package', sourceId: booking.id, type: 'package',
     deal: booking.dealId.trim() && booking.dealType === 'package' ? { id: booking.dealId.trim(), type: booking.dealType } : undefined, customer: booking.customerName, email: booking.email,
-    amount: booking.total, currency: booking.currency, payment: booking.paymentStatus, status: booking.status, createdAt: booking.createdAt,
+    amount: booking.total, currency: booking.currency, payment: packagePaymentState(booking), status: booking.status,
+    statusDetail: booking.cancellation ? `${booking.cancellation.type}: ${booking.cancellation.reason}` : undefined, createdAt: booking.createdAt,
   }));
   const rows = [...legacy, ...managed, ...hotels, ...packages];
   if (new Set(rows.map(row => row.key)).size !== rows.length) throw new Error('Duplicate booking references exist within a booking source. No booking data was changed.');

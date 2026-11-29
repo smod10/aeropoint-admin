@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { mockBookings } from '../src/data/mockBookings.ts';
 import { getHotelDealBookings } from '../src/services/hotelDealBookings.ts';
-import { getPackageDealBookings } from '../src/services/packageDealBookings.ts';
+import { getPackageDealBookings, updatePackageDealBooking } from '../src/services/packageDealBookings.ts';
 import { filterUnifiedBookings, legacyBookingDestination, readUnifiedBookings } from '../src/utils/unifiedBookings.ts';
 import { makeManagedBookingId } from '../src/utils/bookingStorage.ts';
 import UnifiedBookingDetail from '../src/pages/Bookings/UnifiedBookingDetail.tsx';
@@ -79,12 +79,31 @@ test('legacy deal routes map to filtered bookings and preserve detail identity',
   assert.equal(legacyBookingDestination('hotel', 'HD-001'), '/bookings/record/hotel/HD-001?type=hotel');
 });
 
-test('unified detail dispatches to existing fulfilment panels and read-only package details', () => withStorage(() => {
+test('unified detail dispatches to existing fulfilment panels and package details', () => withStorage(() => {
   const detail = path => render(path, '/bookings/record/:source/:id', React.createElement(UnifiedBookingDetail));
   assert.match(detail('/bookings/record/managed/F-1'), /Ticketing details/);
   assert.match(detail('/bookings/record/hotel/HD-001'), /Hotel confirmation/);
-  assert.match(detail('/bookings/record/package/PDB-003'), /read-only/);
+  assert.match(detail('/bookings/record/package/PDB-003'), /Operator confirmation/);
   assert.match(detail('/bookings/record/legacy/27122462'), /Booking details/);
+}));
+
+test('package detail escapes requests and displays child ages; cancelled list shows refusal reason', () => withStorage(() => {
+  const booking = getPackageDealBookings().find(item => item.id === 'PDB-001');
+  const oldTravellers = booking.travellers, oldRequests = booking.specialRequests;
+  booking.travellers = [{ name: 'Fictional Child', childAge: 8 }];
+  booking.specialRequests = '<script>alert(1)</script>';
+  try {
+    const html = render('/bookings/record/package/PDB-001', '/bookings/record/:source/:id', React.createElement(UnifiedBookingDetail));
+    assert.match(html, /child age 8/);
+    assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(html, /<script>/);
+  } finally { booking.travellers = oldTravellers; booking.specialRequests = oldRequests; }
+  updatePackageDealBooking('PDB-001', { type: 'operator-refusal', reason: 'No space' }, 'admin', new Date('2026-12-01T10:00:00Z'));
+  const row = readUnifiedBookings().find(item => item.key === 'package:PDB-001');
+  assert.equal(row.status, 'Cancelled');
+  assert.equal(row.statusDetail, 'Operator could not confirm: No space');
+  const html = render('/bookings?type=package', '/bookings', React.createElement(UnifiedBookings));
+  assert.match(html, /Operator could not confirm: No space/);
 }));
 
 test('duplicate references within a source are reported rather than silently dropping data', () => withStorage(values => {
