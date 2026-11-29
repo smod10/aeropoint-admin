@@ -167,14 +167,14 @@ export default function DashboardHome() {
           <h3 className="text-lg font-bold text-gray-800 mb-6">Quick Actions</h3>
           
           <div className="space-y-3">
-            <button onClick={() => navigate('/flights/edit/new')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 hover:bg-blue-50/50 transition-colors group">
+            <button onClick={() => navigate('/flights/deals')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 hover:bg-blue-50/50 transition-colors group">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-blue-50 text-[#0d6efd] rounded-lg flex items-center justify-center group-hover:bg-[#0d6efd] group-hover:text-white transition-colors">
                   <Plane size={20} />
                 </div>
                 <div className="text-left">
-                  <h4 className="text-sm font-bold text-gray-800">Add Flight</h4>
-                  <p className="text-xs text-gray-500">Create a new flight route</p>
+                  <h4 className="text-sm font-bold text-gray-800">Manage Airline Deals</h4>
+                  <p className="text-xs text-gray-500">View and edit airline deals</p>
                 </div>
               </div>
               <ArrowUpRight size={16} className="text-gray-400 group-hover:text-[#0d6efd] transition-colors"/>
@@ -206,17 +206,30 @@ export default function DashboardHome() {
               <ArrowUpRight size={16} className="text-gray-400 group-hover:text-purple-500 transition-colors"/>
             </button>
 
-            <button onClick={() => navigate('/hotels')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-emerald-200 hover:bg-emerald-50/50 transition-colors group">
+            <button onClick={() => navigate('/hotels/deals')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-emerald-200 hover:bg-emerald-50/50 transition-colors group">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-lg flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-white transition-colors">
                   <Building2 size={20} />
                 </div>
                 <div className="text-left">
-                  <h4 className="text-sm font-bold text-gray-800">Manage Stays</h4>
-                  <p className="text-xs text-gray-500">View and edit properties</p>
+                  <h4 className="text-sm font-bold text-gray-800">Manage Hotel Deals</h4>
+                  <p className="text-xs text-gray-500">View and edit hotel deals</p>
                 </div>
               </div>
               <ArrowUpRight size={16} className="text-gray-400 group-hover:text-emerald-500 transition-colors"/>
+            </button>
+
+            <button onClick={() => navigate('/packages/deals')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-orange-200 hover:bg-orange-50/50 transition-colors group">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-orange-50 text-orange-600 rounded-lg flex items-center justify-center group-hover:bg-orange-500 group-hover:text-white transition-colors">
+                  <Package size={20} />
+                </div>
+                <div className="text-left">
+                  <h4 className="text-sm font-bold text-gray-800">Manage Package Deals</h4>
+                  <p className="text-xs text-gray-500">View and edit package deals</p>
+                </div>
+              </div>
+              <ArrowUpRight size={16} className="text-gray-400 group-hover:text-orange-500 transition-colors"/>
             </button>
           </div>
         </div>
