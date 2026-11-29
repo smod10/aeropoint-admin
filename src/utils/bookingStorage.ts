@@ -7,6 +7,14 @@ export function readManagedBookings(): ManagedBooking[] {
   return JSON.parse(localStorage.getItem(BOOKINGS_KEY) || '[]') as ManagedBooking[];
 }
 
+export function makeManagedBookingId(): string {
+  const base = `AEP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const existing = new Set(readManagedBookings().map(booking => booking.bookingId));
+  let id = base;
+  for (let suffix = 1; existing.has(id); suffix++) id = `${base}-${suffix}`;
+  return id;
+}
+
 export function saveManagedBooking(booking: ManagedBooking): void {
   const bookings = readManagedBookings();
   const existingIndex = bookings.findIndex(item => item.bookingId === booking.bookingId);

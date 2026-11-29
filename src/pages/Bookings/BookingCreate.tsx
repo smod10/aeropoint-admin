@@ -5,7 +5,7 @@ import { ArrowLeft, Save, UserRound } from 'lucide-react';
 import { mockPackages } from '../../data/mockPackages';
 import { mockUsers } from '../../data/mockUsers';
 import { generateDealDepartures, getAirlineDeals, getCustomerSearchDepartures } from '../../services/airlineDealsService';
-import { findManagedBooking, saveManagedBooking } from '../../utils/bookingStorage';
+import { findManagedBooking, makeManagedBookingId, saveManagedBooking } from '../../utils/bookingStorage';
 import { readHotelListings } from '../../utils/hotelStorage';
 import { canManageTeam, getCurrentActorRole } from '../../utils/accountAccess';
 import type { BookingType, ManagedBooking } from '../../types/booking';
@@ -78,10 +78,6 @@ function readCustomers(): Customer[] {
   return [...saved, ...existing];
 }
 
-function makeBookingId() {
-  return `AEP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
-
 export default function BookingCreate() {
   const { bookingType: routeType } = useParams();
   const navigate = useNavigate();
@@ -144,7 +140,7 @@ export default function BookingCreate() {
       savedCustomers.unshift({ id: linkedCustomerId, firstName, lastName: lastNameParts.join(' '), email: customerEmail, phone: customerPhone });
       localStorage.setItem('aeropoint-booking-customers', JSON.stringify(savedCustomers));
     }
-    const bookingId = existing?.bookingId ?? makeBookingId();
+    const bookingId = existing?.bookingId ?? makeManagedBookingId();
     const ticketingDeadline = selectedDeal && details.departureDate
       ? new Date(new Date(`${details.departureDate}T23:59:00.000Z`).getTime() - selectedDeal.bookingCutOffHours * 60 * 60 * 1000).toISOString()
       : existing?.ticketingDeadline;
@@ -163,6 +159,7 @@ export default function BookingCreate() {
       paymentStatus,
       ...(selectedDeal ? {
         dealId: selectedDeal.id,
+        dealType: 'flight',
         passengerCount: Math.max(1, Number(details.passengerCount) || 1),
         ticketingStatus: existing?.ticketingStatus ?? 'Pending ticketing',
         bookingReference: existing?.bookingReference ?? details.pnr ?? '',
@@ -172,6 +169,7 @@ export default function BookingCreate() {
         ticketingActivity: existing?.ticketingActivity ?? [],
       } : existing?.dealId ? {
         dealId: existing.dealId,
+        dealType: existing.dealType,
         passengerCount: existing.passengerCount,
         ticketingStatus: existing.ticketingStatus,
         bookingReference: existing.bookingReference,

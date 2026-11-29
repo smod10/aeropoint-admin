@@ -88,7 +88,7 @@ function DealBookingDetails({ booking, canManage, now, onSaved }: { booking: Man
 
   return <div className="mx-auto max-w-5xl space-y-6">
     <header className="flex flex-col gap-3 border-b border-gray-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
-      <div><Link to="/bookings/deals" className="mb-3 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-primary-700"><ArrowLeft size={16} /> Deal Bookings</Link><p className="text-xs font-semibold uppercase tracking-wide text-primary-600">{booking.details.dealTitle ?? 'Airline deal'}</p><h1 className="mt-1 text-2xl font-bold text-gray-900">Booking {booking.bookingId}</h1></div>
+      <div><Link to="/bookings?type=flight" className="mb-3 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-primary-700"><ArrowLeft size={16} /> Bookings</Link><p className="text-xs font-semibold uppercase tracking-wide text-primary-600">{booking.details.dealTitle ?? 'Airline deal'}</p><h1 className="mt-1 text-2xl font-bold text-gray-900">Booking {booking.bookingId}</h1></div>
       <div className="flex items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass(currentStatus)}`}>{currentStatus}</span><span className={`inline-flex items-center gap-1 text-sm font-medium ${deadline.overdue && currentStatus === 'Pending ticketing' ? 'text-red-700' : 'text-gray-600'}`}><Clock3 size={15} />{deadline.label}</span></div>
     </header>
 

@@ -27,7 +27,7 @@ export default function BookingEdit() {
     const overrides = JSON.parse(localStorage.getItem('aeropoint-booking-overrides') || '{}') as Record<string, BookingOverride>;
     overrides[booking.invoice] = { bookingStatus, paymentStatus, price, customerName, customerEmail };
     localStorage.setItem('aeropoint-booking-overrides', JSON.stringify(overrides));
-    navigate(`/bookings/view/${booking.invoice}`);
+    navigate(`/bookings/record/legacy/${encodeURIComponent(booking.invoice)}`);
   };
 
   if (!canManage) return <div role="alert" className="rounded-lg border border-red-200 bg-white p-8 text-center text-gray-600">You do not have permission to edit bookings.</div>;

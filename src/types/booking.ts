@@ -27,6 +27,7 @@ export type ManagedBooking = {
   bookingStatus: 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
   paymentStatus: 'Pending' | 'Paid' | 'Refunded';
   dealId?: string;
+  dealType?: 'flight' | 'hotel' | 'package';
   passengers?: DealBookingPassenger[];
   passengerCount?: number;
   ticketingStatus?: DealTicketingStatus;

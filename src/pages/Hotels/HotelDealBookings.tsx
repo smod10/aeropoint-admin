@@ -38,7 +38,7 @@ function Details({ booking, now, onSaved }: { booking: HotelBooking; now: number
     try { onSaved(updateHotelDealBooking(booking.id, status, reference, voucher, reason, role)); setNotice(`Status: ${status}`); }
     catch (error) { setNotice(error instanceof Error ? error.message : 'Unable to update booking.'); }
   };
-  return <div className="mx-auto max-w-5xl space-y-6"><header><Link className="inline-flex items-center gap-2 text-sm text-gray-600" to="/hotels/deal-bookings"><ArrowLeft size={16} /> Hotel Deal Bookings</Link>
+  return <div className="mx-auto max-w-5xl space-y-6"><header><Link className="inline-flex items-center gap-2 text-sm text-gray-600" to="/bookings?type=hotel"><ArrowLeft size={16} /> Bookings</Link>
     <h1 className="mt-3 text-2xl font-bold">Booking {booking.id}</h1><p>{booking.status}{booking.status === 'Pending confirmation' && <> · <span className={Date.parse(booking.deadline) < now ? 'font-semibold text-red-700' : ''}>{deadlineText(booking.deadline, now)}</span></>}</p></header>
     {notice && <p role="status" className="rounded-lg bg-amber-50 p-4 text-sm">{notice}</p>}
     <div className="grid gap-4 sm:grid-cols-3">{[

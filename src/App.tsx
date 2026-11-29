@@ -9,12 +9,12 @@ import Login from './pages/Auth/Login';
 import DashboardHome from './pages/Dashboard/DashboardHome';
 
 // Bookings Module
-import BookingList from './pages/Bookings/BookingList';
+import UnifiedBookings from './pages/Bookings/UnifiedBookings';
+import UnifiedBookingDetail, { LegacyBookingTypeRedirect, LegacyDealBookingRedirect } from './pages/Bookings/UnifiedBookingDetail';
 import BookingCreate from './pages/Bookings/BookingCreate';
 import BookingDetails from './pages/Bookings/BookingDetails';
 import BookingEdit from './pages/Bookings/BookingEdit';
 import InvoiceView from './pages/Bookings/InvoiceView';
-import DealBookings from './pages/Bookings/DealBookings';
 
 // Flights Module
 import AirlineDeals from './pages/Flights/AirlineDeals';
@@ -69,7 +69,6 @@ import PublicHotels from './pages/Hotels/PublicHotels';
 import HotelSettings from './pages/Hotels/HotelSettings';
 import HotelDealsList from './pages/Hotels/HotelDealsList';
 import HotelDealEdit from './pages/Hotels/HotelDealEdit';
-import HotelDealBookings from './pages/Hotels/HotelDealBookings';
 import HotelMarkupRules from './components/Integrations/HotelMarkupRules';
 import PaymentList from './pages/Payments/PaymentList';
 import Modules from './pages/Integrations/modules';
@@ -89,10 +88,11 @@ export default function App() {
             <Route path="notifications" element={<Notifications />} />
             
             {/* Bookings */}
-            <Route path="bookings" element={<BookingList />} />
-            <Route path="bookings/type/:moduleType" element={<BookingList />} />
-            <Route path="bookings/deals" element={<DealBookings />} />
-            <Route path="bookings/deals/:id" element={<DealBookings />} />
+            <Route path="bookings" element={<UnifiedBookings />} />
+            <Route path="bookings/type/:moduleType" element={<LegacyBookingTypeRedirect />} />
+            <Route path="bookings/deals" element={<LegacyDealBookingRedirect type="flight" />} />
+            <Route path="bookings/deals/:id" element={<LegacyDealBookingRedirect type="flight" />} />
+            <Route path="bookings/record/:source/:id" element={<UnifiedBookingDetail />} />
             <Route path="bookings/create" element={<BookingCreate />} />
             <Route path="bookings/create/:bookingType" element={<BookingCreate />} />
             <Route path="bookings/view/:id" element={<BookingDetails />} />
@@ -160,8 +160,8 @@ export default function App() {
             <Route path="hotels/deals" element={<HotelDealsList />} />
             <Route path="hotels/deals/:id" element={<HotelDealEdit />} />
             <Route path="hotels/deals/:id/edit" element={<HotelDealEdit />} />
-            <Route path="hotels/deal-bookings" element={<HotelDealBookings />} />
-            <Route path="hotels/deal-bookings/:id" element={<HotelDealBookings />} />
+            <Route path="hotels/deal-bookings" element={<LegacyDealBookingRedirect type="hotel" />} />
+            <Route path="hotels/deal-bookings/:id" element={<LegacyDealBookingRedirect type="hotel" />} />
             <Route path="payments" element={<PaymentList />} />
             <Route path="modules" element={<Modules />} /> 
             <Route path="media" element={<MediaLibrary />} />

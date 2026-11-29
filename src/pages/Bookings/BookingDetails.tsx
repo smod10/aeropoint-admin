@@ -10,11 +10,11 @@ import type { Currency } from '../../context/CurrencyContext';
 
 type StatusOverride = { bookingStatus?: string; paymentStatus?: string; price?: string; customerName?: string; customerEmail?: string };
 
-export default function BookingDetails() {
+export default function BookingDetails({ source }: { source?: 'legacy' }) {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const { convertFromAndFormat } = useCurrency();
-  const [booking, setBooking] = useState<ManagedBooking | undefined>(() => findManagedBooking(id));
+  const [booking, setBooking] = useState<ManagedBooking | undefined>(() => source === 'legacy' ? undefined : findManagedBooking(id));
   const mockBooking = booking ? undefined : mockBookings.find(item => item.invoice === id);
   const mockOverrides = JSON.parse(localStorage.getItem('aeropoint-booking-overrides') || '{}') as Record<string, StatusOverride>;
   const actorRole = getCurrentActorRole();

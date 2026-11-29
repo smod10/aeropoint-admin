@@ -11,18 +11,7 @@ import whiteIcon from '../../assets/aeropoint-express-icon-square.png';
 
 const navItems = [
   { name: 'Dashboard', path: '/', icon: LayoutDashboard },
-  { 
-    name: 'Bookings', 
-    icon: BookOpen,
-    subItems: [
-      { name: 'All Bookings', path: '/bookings' },
-      { name: 'Flights Bookings', path: '/bookings/type/flights' },
-      { name: 'Deal Bookings', path: '/bookings/deals' },
-      { name: 'Hotel Bookings', path: '/bookings/type/hotels' },
-      { name: 'Tours Bookings', path: '/bookings/type/tours' },
-      { name: 'Visa Bookings', path: '/bookings/type/visa' }
-    ]
-  },
+  { name: 'Bookings', path: '/bookings', icon: BookOpen },
   { 
     name: 'Users', 
     icon: Users,
@@ -45,7 +34,6 @@ const navItems = [
     subItems: [
       { name: 'Hotel Management', path: '/hotels' },
       { name: 'Hotel Deals', path: '/hotels/deals' },
-      { name: 'Hotel Deal Bookings', path: '/hotels/deal-bookings' },
       { name: 'Hotel Settings', path: '/hotels/settings' },
       { name: 'Hotel Markup', path: '/hotels/markup' }
     ]
