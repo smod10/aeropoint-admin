@@ -46,6 +46,7 @@ function Details({ booking, now, onSaved }: { booking: HotelBooking; now: number
       ['Stay', `${booking.hotel} · ${booking.roomType} · ${booking.checkIn} to ${booking.checkOut} · ${booking.rooms} rooms, ${booking.adults} adults, ${booking.children} children`],
       ['Confirmation deadline', new Date(booking.deadline).toLocaleString()],
     ].map(([title, value]) => <section key={title} className="rounded-lg border bg-white p-4"><h2 className="font-semibold">{title}</h2><p className="mt-2 text-sm">{value}</p></section>)}</div>
+    <section className="rounded-xl border bg-white p-6"><h2 className="font-semibold">Special requests</h2><p className="mt-2 whitespace-pre-wrap break-words text-sm">{booking.specialRequests || 'None'}</p></section>
     <section className="rounded-xl border bg-white p-6"><h2 className="font-semibold">Price breakdown</h2>{booking.nightly.map(night => <p className="mt-2 text-sm" key={night.date}>{night.date}: {money(booking.currency, night.amount)}{night.free ? ' — free' : ''}</p>)}<p className="mt-3 font-semibold">Total: {money(booking.currency, booking.total)}</p><p className="text-sm">Amount paid: {money(booking.currency, booking.amountPaid)} (no payment collected)</p></section>
     <section className="space-y-4 rounded-xl border bg-white p-6"><h2 className="font-semibold">Hotel confirmation</h2>
       {canManageTeam(role) ? <><label className="block text-sm font-medium">Hotel confirmation number<input className={input} value={reference} onChange={event => setReference(event.target.value)} /></label>

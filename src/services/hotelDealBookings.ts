@@ -4,6 +4,7 @@ export type HotelVoucher = { name: string; mimeType: string; dataUrl: string };
 export type HotelBooking = {
   id: string; hotel: string; dealTitle: string; guest: string; email: string; phone: string;
   roomType: string; checkIn: string; checkOut: string; checkInTime: string; rooms: number; adults: number; children: number;
+  specialRequests?: string;
   currency: string; total: number; amountPaid: number; createdAt: string; deadline: string; status: HotelBookingStatus;
   nightly: { date: string; amount: number; free: boolean }[];
   confirmationNumber?: string; voucher?: HotelVoucher; reason?: string;
@@ -28,7 +29,7 @@ const createdAt = new Date(Date.now() - 30 * 3600000).toISOString();
 const checkIn = localDateOffset(5);
 let bookings: HotelBooking[] = [{
   id: 'HD-001', hotel: 'Mayfair City Hotel', dealTitle: 'Stay 3 nights, pay 2', guest: 'Sample Guest', email: 'guest@example.test', phone: 'Not provided',
-  roomType: 'Standard room', checkIn, checkOut: localDateOffset(8), checkInTime: '15:00', rooms: 1, adults: 2, children: 0,
+  roomType: 'Standard room', checkIn, checkOut: localDateOffset(8), checkInTime: '15:00', rooms: 1, adults: 2, children: 0, specialRequests: 'Quiet room, if available.',
   currency: 'NGN', total: 190000, amountPaid: 0, createdAt, deadline: hotelConfirmationDeadline(createdAt, checkIn, '15:00'), status: 'Pending confirmation',
   nightly: [{ date: checkIn, amount: 95000, free: true }, { date: localDateOffset(6), amount: 95000, free: false }, { date: localDateOffset(7), amount: 95000, free: false }], activity: [],
 }];
