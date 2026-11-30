@@ -1,3 +1,4 @@
+// Shared pricing file. Keep identical in aeropoint-admin and aeropoint-express until the back end replaces it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { priceFlightPassengers } from '../src/utils/flightPassengerPricing.ts';

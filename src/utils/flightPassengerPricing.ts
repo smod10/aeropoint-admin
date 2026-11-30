@@ -1,3 +1,4 @@
+// Shared pricing file. Keep identical in aeropoint-admin and aeropoint-express until the back end replaces it.
 export const defaultFlightPassengerRules = {
   infantMaxAge: 1, childMaxAge: 11, infantsPerAdult: 1, infantsTakeSeat: false,
 } as const;
