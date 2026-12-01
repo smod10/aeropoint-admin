@@ -9,6 +9,11 @@ const files = [
   ['src', 'seeds', 'seedStorage.ts'],
   ['tests', 'dealSeeds.test.mjs'],
   ['public', 'images', 'deal-placeholder.svg'],
+  ['src', 'types', 'blog.ts'],
+  ['src', 'seeds', 'blogSeeds.ts'],
+  ['src', 'services', 'blogStore.ts'],
+  ['src', 'utils', 'sanitizeBlog.ts'],
+  ['tests', 'blogStore.test.mjs'],
 ];
 
 for (const parts of files) {

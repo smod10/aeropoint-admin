@@ -2,6 +2,14 @@
 
 ## Scope and shared patterns
 
+### Blog posts
+
+Both apps use `BlogPost`: `id`, `title`, unique lowercase `slug`, `excerpt`, HTML `body`, `coverImage`, `coverAlt`, `category`, `tags`, `author`, ISO `publishDate`, `status` (`Draft`, `Published`, `Archived`), `seoTitle`, `seoDescription`, `publishedSlugs`, and internal `isSeed`. Categories are a simple independently stored list; categories in use cannot be removed or renamed. A published post requires title, valid slug and date, excerpt, visible body, a safe cover image and alt text. The editor accepts JPG/PNG/WebP up to 5 MB, compresses images and preserves edits when storage is full.
+
+The four existing articles are canonical seeds in admin `src/seeds/blogSeeds.ts`. The seed-copy script copies the model, store, sanitiser, seeds and parity test to the customer app. Stored edits win over seeds, and deletion tombstones prevent deleted seeds returning. Apps have independent browser storage; publishing in admin does not publish on the customer site. Customer lists and homepage show Published posts newest first; archived/draft posts are not displayed. Published slugs remain reserved and redirect to the current slug while the post is Published; unknown or unpublished URLs show not-found. Deleting a post also deletes its redirect history.
+
+Bodies are sanitised on display with an allowlist for headings, paragraphs, lists, links, bold, italic, images and quotes, and safe URLs. The back end must independently validate and sanitise on save and on output, enforce slug uniqueness and preserve redirect history.
+
 ### Seed infrastructure
 
 The canonical seed recipes are in admin `src/seeds/dealSeeds.ts`; `node scripts/copy-deal-seeds.mjs` copies them, the storage helper, parity tests and local placeholder into the sibling customer project. One Africa/Lagos calendar date is resolved at module load and passed to every recipe. Tests inject a fixed date; new loads rebase untouched seeds while stored edits retain their saved dates. Bookings must snapshot actual selections and prices; they must never move when the seed clock moves.
