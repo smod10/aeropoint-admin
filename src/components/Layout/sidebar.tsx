@@ -4,7 +4,7 @@ import {
   LayoutDashboard, BookOpen, Plane, Building2, Package, 
   FileText, Users, PenTool, Image as ImageIcon, 
   BarChart3, Settings, LogOut, PanelLeftClose, 
-  PanelLeftOpen, ChevronDown, ChevronRight
+  PanelLeftOpen, ChevronDown, ChevronRight, Ticket
 } from 'lucide-react';
 import whiteLogo from '../../assets/aeropoint-express-logo-white.svg';
 import whiteIcon from '../../assets/aeropoint-express-icon-square.png';
@@ -12,6 +12,7 @@ import whiteIcon from '../../assets/aeropoint-express-icon-square.png';
 const navItems = [
   { name: 'Dashboard', path: '/', icon: LayoutDashboard },
   { name: 'Bookings', path: '/bookings', icon: BookOpen },
+  { name: 'Coupons', path: '/coupons', icon: Ticket },
   { 
     name: 'Users', 
     icon: Users,

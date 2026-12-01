@@ -48,6 +48,7 @@ import UmrahList from './pages/Umrah/UmrahList';
 import BlogList from './pages/Blog/BlogList';
 import BlogEdit from './pages/Blog/BlogEdit';
 import BlogCategories from './pages/Blog/BlogCategories';
+import Coupons from './pages/Coupons';
 
 // Reports Module
 import RevenueReport from './pages/Reports/RevenueReport';
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<DashboardHome />} />
             <Route path="notifications" element={<Notifications />} />
+            <Route path="coupons" element={<Coupons />} />
             
             {/* Bookings */}
             <Route path="bookings" element={<UnifiedBookings />} />

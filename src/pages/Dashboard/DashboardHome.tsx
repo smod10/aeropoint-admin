@@ -167,6 +167,9 @@ export default function DashboardHome() {
           <h3 className="text-lg font-bold text-gray-800 mb-6">Quick Actions</h3>
           
           <div className="space-y-3">
+            <button onClick={() => navigate('/coupons')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 hover:bg-blue-50/50 transition-colors group">
+              <div className="flex items-center gap-3"><div className="w-10 h-10 bg-blue-50 text-[#0d6efd] rounded-lg flex items-center justify-center"><Ticket size={20} /></div><div className="text-left"><h4 className="text-sm font-bold text-gray-800">Coupons</h4><p className="text-xs text-gray-500">Manage coupons</p></div></div><ArrowUpRight size={16} className="text-gray-400" />
+            </button>
             <button onClick={() => navigate('/blog')} className="w-full flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 hover:bg-blue-50/50 transition-colors group">
               <div className="flex items-center gap-3"><div className="w-10 h-10 bg-blue-50 text-[#0d6efd] rounded-lg flex items-center justify-center"><BookOpen size={20} /></div><div className="text-left"><h4 className="text-sm font-bold text-gray-800">Blog posts</h4><p className="text-xs text-gray-500">Manage articles</p></div></div>
               <ArrowUpRight size={16} className="text-gray-400" />

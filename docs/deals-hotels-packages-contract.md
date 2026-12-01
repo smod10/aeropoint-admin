@@ -2,6 +2,12 @@
 
 ## Scope and shared patterns
 
+### Coupons
+
+`Coupon` uses a unique case-insensitive code, description, percentage or fixed NGN value, optional maximum discount, minimum spend, applicable booking type or selected deal IDs, inclusive Africa/Lagos validity dates, optional total/per-customer limits, first-booking restriction, deal/early-bird combination flags, tax-basis flag, and Draft/Active/Paused/Expired status. The standalone `src/utils/couponPricing.ts` validates an explicit basket and returns a rounded whole-naira discount or a reason. The global browser-local NGN floor is the minimum payable per booking, defaults to zero, and is not a real cost price.
+
+The admin owns canonical rolling demo coupon seeds and copies them, the store, pure function and parity test using `node scripts/copy-deal-seeds.mjs`. Admin and customer browser storage do not synchronize. Each customer origin records simulated completed deal bookings locally, including normalized email and optional coupon ID, for local-only first-booking and usage checks. An email is required for customer-specific limits. Checkouts revalidate before recording; usage is not atomic across tabs. No ordinary checkout is included. Flight discounts default to pre-tax base, optionally including taxes; hotel and package quoted totals are treated as the base because taxes are not separated. Package percentage deposits are recalculated on the discounted total; fixed deposits are capped at that total, and balance is the remainder. No payment is processed.
+
 ### Blog posts
 
 Both apps use `BlogPost`: `id`, `title`, unique lowercase `slug`, `excerpt`, HTML `body`, `coverImage`, `coverAlt`, `category`, `tags`, `author`, ISO `publishDate`, `status` (`Draft`, `Published`, `Archived`), `seoTitle`, `seoDescription`, `publishedSlugs`, and internal `isSeed`. Categories are a simple independently stored list; categories in use cannot be removed or renamed. A published post requires title, valid slug and date, excerpt, visible body, a safe cover image and alt text. The editor accepts JPG/PNG/WebP up to 5 MB, compresses images and preserves edits when storage is full.

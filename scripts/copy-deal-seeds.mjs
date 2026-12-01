@@ -14,6 +14,10 @@ const files = [
   ['src', 'services', 'blogStore.ts'],
   ['src', 'utils', 'sanitizeBlog.ts'],
   ['tests', 'blogStore.test.mjs'],
+  ['src', 'utils', 'couponPricing.ts'],
+  ['src', 'seeds', 'couponSeeds.ts'],
+  ['src', 'services', 'couponStore.ts'],
+  ['tests', 'couponPricing.test.mjs'],
 ];
 
 for (const parts of files) {
