@@ -1,12 +1,17 @@
-# Deals: back-end handover
+# Aeropoint: back-end handover
+
+## Start here
+
+- **What exists:** flight, hotel and package deals and deal checkouts; a unified admin Bookings page with fulfilment panels and admin creation; blog publishing; and coupons. See [the airline contract](docs/airline-deals-contract.md) and [hotel/package, blog and coupon contract](docs/deals-hotels-packages-contract.md).
+- **What is simulated:** deal inventory, local quotes and redemptions, manual fulfilment, deal-checkout payments and confirmations. No deal payment, inventory hold, ticket issuance or refund is processed. Ordinary checkout may open Paystack, but its browser callback is not verified payment.
+- **No shared data:** admin and customer use independent browser storage, fixtures and in-memory bookings. Admin edits do not appear on the customer site; customer bookings do not reach admin. Do not enter real customer data.
+- **Build and test:** in each sibling repository (`aeropoint-admin` and `aeropoint-express`), run `npm install`, `npm run build`, then `npm test`. The customer full suite includes browser tests and needs installed Edge (or set `HOTEL_TEST_BROWSER=chrome`). Seed parity tests require both sibling repositories. See [Known issues](#8-known-issues) for slow-browser retries and lint/audit baselines.
+- **Reset local data:** back up what is needed and select the correct app origin first. The targeted, destructive reset instructions and keys for deals/bookings, posts and coupons are in [Seed data and ID migration](#seed-data-and-id-migration). Resetting a key also discards its edits and deletion markers; reload restores its defaults. Never use `localStorage.clear()`.
+- **Suggested back-end order:** (1) agree product decisions and secure authentication/authorization; (2) model and migrate deals, bookings, content and audit history; (3) implement server pricing, availability, coupons and atomic holds/booking; (4) add verified payment, fulfilment, documents, refunds and notifications; (5) connect both apps, test concurrency and legacy redirects, and complete the [pre-launch checklist](#pre-launch-checklist). Endpoint proposals and rules are below; none is a promised implemented API.
 
 ## 1. What this is
 
-There are two React apps: the customer website (`aeropoint-express`) and the admin dashboard (`aeropoint-admin`). The main sections cover airline deals and the flight-booking flow; the hotel-deals section at the end covers the hotel demo. Other features are not covered.
-
-The admin can create, edit, duplicate, pause and activate deals, preview journeys and manage locally stored deal-booking ticketing details. The customer app can show its own sample deals mixed with sample normal flights, display deal segments and show a simulated “Pending ticketing” confirmation. These are separate demos: a deal created in the admin does not appear on the customer site, and a customer demo booking does not appear in the admin.
-
-There is no shared back end for this flow: no shared deals or bookings, real inventory, seat holds, server price checks, verified payment, ticket issuance or refunds. The homepage flight-offers slider is static, not connected to admin featured deals. Some other parts of the apps have API clients; do not assume those are a working airline-deals back end.
+These two React applications implement the demo described above. The homepage has one offers section using eligible flight, hotel and package records from the customer app's own seeds/storage; it is not connected to admin edits. Some other modules have API clients; do not assume they provide a working shared back end for these features.
 
 ## 2. What the back end must replace
 
@@ -22,13 +27,13 @@ Paths below are relative to the named app. Ordinary temporary UI state, such as 
 | Admin `src/data/airports.ts`, `src/data/airlines.ts`, `src/pages/Flights/AirportsList.tsx`, `AirlinesList.tsx` | Static and locally imported airport/airline options used by the deal editor. | Authoritative airport, time-zone and airline reference data available to server validation and search. |
 | Admin `src/utils/accountAccess.ts` | Role and actor ID come from localStorage; the default role is `super_admin`. | Real server-verified login, user identity and role permissions; never trust these browser values. |
 | Customer `src/data/airlineDeals.ts`, `src/utils/dealFlightAdapter.ts`, `src/pages/FlightSearchResults.tsx` | Local deal fixtures and client-side filtering/formatting; hardcoded normal flights, default route, date carousel and other display values. | Search API using the submitted criteria, joining eligible shared deals with actual supplier flight results; authoritative prices and availability. Keep any UI-only formatting at the display boundary. |
-| Customer `src/components/home/TrendingPackages.tsx` | Static `flightOffers`, images and indicative prices, unrelated to admin featured flags. | Featured-deals API and hosted images, ordered by `displayOrder`. Keep unrelated package/hotel offers separate. |
+| Customer `src/components/home/TrendingPackages.tsx` | Unified offers section reads eligible flight, hotel and package deals from customer-local seeds/storage, ordered by display order; independent of admin edits. | Featured-deals API and rights-verified hosted images, with server-side eligibility and ordering. |
 | Customer `src/components/BookingWidget/AirportInput.tsx`, `FlightsForm.tsx`, `src/components/FlightDetailsModal.tsx`, `src/pages/FlightCheckout.tsx` | Airport choices are static; ordinary search may use router state. Deal checkout reconstructs selection from its URL, prices the whole group and shows an in-memory simulated confirmation. Traveller inputs are not submitted as a booking. Hard-coded flight and old hotel checkout coupon boxes were removed. | Use authoritative airport/city lookup, retrieve the selected deal and current quote, submit validated passengers/contact details, and use server-managed holds, payment and persistent booking status. Do not trust client-side prices or availability. |
 | Customer `src/components/PaystackPayment.tsx` | Browser Paystack callback shows a reference pending verification; it does not create or verify a booking. | Server-created payment and verified provider notification/status; show the server's booking and payment state. |
 | Customer `src/data/customerBookings.ts`, `src/pages/CustomerDashboard.tsx`, `BookingDetails.tsx`, `BalancePayment.tsx` | Static customer booking fixtures, selected using an email from sessionStorage. | Authenticated customer booking list/detail and payment status from the server, with an agreed secure guest-access flow. |
 | Customer `src/pages/Auth.tsx`, `src/components/Navbar.tsx` | Demo sign-in identity kept in sessionStorage. | Real authentication and server-side authorization for customer records. |
 
-Other unrelated admin and customer modules also use localStorage, sessionStorage and fixtures. They are outside this airline-deals handover and still need their own integration review.
+Other admin and customer modules also use localStorage, sessionStorage and fixtures; review their integration independently. Hotel, package, blog and coupon details appear below.
 
 ## 3. Data model
 
@@ -40,13 +45,36 @@ The full proposed shared shapes are in [`airline-deals-contract.md`](../aeropoin
 
 **Current code versus the documents:** The admin has typed ticketing fields and a local status-change log, contrary to older paragraphs in the mismatch report saying none are first-class fields. Canonical airline seeds now have structured baggage, image alt text and placeholder fare conditions, and active seeds pass admin activation checks. The customer adapter still only checks adult base fare and tax, not full activation completeness, and does not check the booking cut-off or live sold seats. Thus an arbitrary stored “Active” label is not proof that the current activation rules are met. The adapter's weekday calculation uses a one-based month in `Date.UTC`; its weekday matching can be wrong. Treat the contract as a proposed integration shape, not proof of implemented server validation. The contract requires a ticketing status on every booking; the examples below use `null` before confirmed payment, which needs agreement when finalizing the contract.
 
-## 4. Endpoints
+## 4. Consolidated proposed endpoint list
 
-**Proposed interface only:** none of these airline-deal endpoints is implemented by these apps. Paths, response envelopes, IDs and timestamps below are examples for discussion, not existing API guarantees. Dates, availability and amounts are illustrative. A `deal` or `booking` object shown with selected fields is abbreviated; use the full contract above for the complete object. The examples add quote/hold/payment fields not yet defined in the contract.
+**Proposals, not implemented APIs:** the paths and operations below are a single inventory for discussion. The example airline paths following it are illustrative alternatives, not additional implemented APIs. Agree final names, schemas and lifecycle before integration. Admin routes require authentication and authorization; customer booking/document routes need secure authorized access.
+
+| Area | Proposed operations | Required purpose and rules |
+| --- | --- | --- |
+| Flight deals, public | `GET /api/flights/search`; `GET /api/deals/featured`; `GET /api/deals/{id}` | Merge eligible deals with supplier results, ordered featured offers and public details; exclude internal notes and inactive or unavailable offers. |
+| Flight deals, admin | `GET, POST /api/admin/deals`; `GET, PATCH, DELETE /api/admin/deals/{id}`; `POST /api/admin/deals/{id}/duplicate`; `PATCH /api/admin/deals/{id}/status`; `POST /api/admin/deal-images` | Search/paginate, CRUD, duplicate and activate with completeness checks; upload validated images; preserve booking history. |
+| Hotel deals, public | `GET /api/hotel-deals/search`, `/api/hotel-deals/featured`, `/api/hotel-deals/{id}`; `POST /api/hotel-deals/{id}/quote` | Validate stays, guest allocations, every nightly room/rate and free-night calculation; return eligible results, public details and authoritative breakdowns. |
+| Hotel deals, admin | `GET, POST /api/admin/hotel-deals`; `GET, PATCH, DELETE /api/admin/hotel-deals/{id}`; `POST /api/admin/hotel-deal-images` | Search/paginate, manage and validate activation and protected uploads. |
+| Package deals, public | `GET /api/package-deals/search`, `/api/package-deals/featured`, `/api/package-deals/{id}`; `POST /api/package-deals/{id}/quote` | Validate departures, seats, room allocation, age bands, early-bird and deposit/balance terms. |
+| Package deals, admin | `GET, POST /api/admin/package-deals`; `GET, PATCH, DELETE /api/admin/package-deals/{id}`; `POST /api/admin/package-deal-images` | Search/paginate, manage and validate activation and protected uploads. |
+| Flight checkout | `POST /api/deals/{id}/quote`; `POST /api/deal-holds`; `POST /api/deal-bookings` | Reprice all passengers, check cutoffs and seats, hold/reserve atomically and create idempotent booking from an authoritative quote. |
+| Hotel/package checkout | `POST /api/hotel-deal-bookings`; `POST /api/package-deal-bookings` | Atomically recheck quote, eligibility and inventory; snapshot terms and create a durable Pending confirmation booking idempotently. |
+| Customer bookings | `GET /api/deal-bookings/{id}`; `GET /api/hotel-deal-bookings/{id}`; `GET /api/package-deal-bookings/{id}` | Return authorized booking, verified payment and fulfilment status; protect guest access and documents. |
+| Unified admin bookings | `GET /api/admin/bookings`; `GET /api/admin/bookings/{id}`; `POST /api/admin/bookings` | Single type/status-filtered list, detail and manual/deal creation with explicit typed deal references, unique IDs, snapshots and audit. No separate package queue. |
+| Fulfilment and documents | `PATCH /api/admin/deal-bookings/{id}/ticketing`; `PATCH /api/admin/hotel-deal-bookings/{id}/confirmation`; `PATCH /api/admin/bookings/{id}/package-fulfilment`; `POST /api/admin/bookings/{id}/documents` | Enforce type-specific transitions, confirmation/refusal reasons, operator references, balance payments, cancellation tiers and secure document access; record authenticated audit events. A per-type hotel voucher endpoint is an alternative proposed upload design. |
+| Payments and refunds | `POST /api/payments`; `POST /api/payments/webhook`; `POST /api/admin/bookings/{id}/refunds` | Provider verification, idempotent reconciliation, partial/balance payments and agreed refund/retry handling; browser callbacks are not proof of payment. |
+| Coupons | `GET, POST /api/admin/coupons`; `GET, PATCH, DELETE /api/admin/coupons/{id}`; `POST /api/coupons/quote` | Admin CRUD/status, case-insensitive uniqueness; server validates basket, dates, eligibility, stacking, tax basis, floor and limits, and atomically redeems with booking/payment. Quote alone must not consume usage. |
+| Blog and categories | `GET /api/blog/posts`; `GET /api/blog/posts/{slug}`; `GET, POST /api/admin/blog/posts`; `GET, PATCH, DELETE /api/admin/blog/posts/{id}`; `GET, POST /api/admin/blog/categories`; `PATCH, DELETE /api/admin/blog/categories/{id}`; `POST /api/admin/blog/images` | Public published-only, newest-first posts and old-slug redirects; authorized CRUD, publish validation, unique reserved slugs, safe uploads and sanitisation on save and output. |
+
+Business rules are consolidated in [section 5](#5-business-rules-the-server-must-enforce); ownership of unresolved decisions is in [section 7](#7-open-questions). The detailed hotel/package sections later describe existing behavior, not separate endpoint inventories.
+
+### Illustrative airline request examples
+
+Dates, availability, amounts and IDs below are illustrative. A `deal` or `booking` object shown with selected fields is abbreviated; use the contracts for complete shapes. The examples add quote/hold/payment fields not yet defined in the contract.
 
 All GET request examples are the method and URL shown; they have no body. Admin requests require an authenticated, authorized admin. Customer booking access needs authorization, including a secure guest option. Errors must be explicit, including unavailable seats, changed price, expired hold, invalid transitions and failed uploads; the final error schema is open.
 
-### Customer
+#### Customer examples
 
 **Search flights, including deals** — `GET /api/flights/search`
 
@@ -100,7 +128,7 @@ Request: provider-signed event in the provider's actual format; example placehol
 
 Response: `{"received":true}` only after accepting the verified event; provider-specific response requirements must be confirmed.
 
-### Admin
+#### Admin examples
 
 **List deals** — `GET /api/admin/deals`. Purpose: server-side search, status filter and pagination.
 
@@ -173,6 +201,11 @@ For an unsuccessful outcome, example request: `{"status":"Cannot ticket","cannot
 - **Holds:** quote and hold are not payment. Create and consume holds atomically so concurrent buyers cannot oversell; expire and release unused holds after a server-controlled timeout. Recheck price, seats and eligibility before starting payment and again before committing the booking. Handle retries idempotently.
 - **Ticketing:** payment and ticketing are separate. After verified payment, the deal is Pending ticketing. Marking Ticketed requires a non-empty airline PNR and one non-empty ticket number per passenger; marking Cannot ticket requires a reason. The demo logs status changes with actor/time and allows the buttons from any current state; it does **not** define a safe transition policy or automatically refund. The allowed reversals, corrections and deadline behavior must be decided, enforced server-side and audited. Ticketed actor/time and document access must be trustworthy.
 - **Activation:** require image and alt text; a cabin and checked baggage choice on every segment (if included, positive pieces and/or weight; if not included, no allowance amounts); non-negative adult, child and infant base fares and taxes; refund and change choices and non-negative fees when “with fee”. Validate journey, schedule, dates, seat counts and connections too. Aircraft and terminals are optional. Incomplete drafts may omit activation-only details.
+- **Hotel deals:** enforce inclusive sales/check-in dates, weekdays, length and advance booking rules; check each night's per-room capacity, occupancy and meal rate. Blank exception values inherit defaults, closed dates cannot sell, and the cheapest eligible nights are free under the configured stay/pay rule. Reprice and reserve every night atomically; preserve currency, tax treatment, guest allocation and terms in the booking.
+- **Package deals:** enforce scheduled/open departures, booking cutoff, seats, room allocation, child age bands, exception precedence and early-bird book-by dates. The departure minimum is not a minimum individual party size. Snapshot price, deposit, balance due and cancellation scale; prevent overselling. Product decisions below must confirm the demo's age, occupancy, date and cancellation boundaries.
+- **Unified bookings and fulfilment:** use a unique server reference and explicit deal ID/type; keep type-specific statuses and history rather than forcing unlike statuses together. Hotel confirmation needs a hotel reference and voucher, or a required refusal reason. Package confirmation needs an operator reference and document; cancellations need a reason, balance payments cannot exceed the amount due, and completion requires paid-in-full status after return. Record authenticated actor, time, actions and immutable quote/terms; the demo's cancellation amounts are informational, not refunds.
+- **Coupons:** normalize codes case-insensitively; enforce active status, Lagos dates, applicable type/deals, minimum spend, maximum discount, total/customer limits, first-booking identity and deal/early-bird stacking. The demo rounds discounts to whole naira, respects a global minimum payable floor, defaults to flight pre-tax base and treats hotel/package quoted totals as the base because taxes are not separated. Percentage package deposits are recalculated from discounted total; fixed deposits are capped at that total. The server must decide actual tax/cost allocation, validate every use and redeem atomically and idempotently; never trust browser counts or discounts.
+- **Blog:** publish only complete posts with unique reserved slugs, title, excerpt, visible body, cover and alt text; show Published posts newest first and redirect historical published slugs while appropriate. Sanitise bodies on save and output using an approved allowlist; validate uploads, authorize editing and define durable redirect/deletion policy.
 
 ## 6. Must-do security and reliability
 
@@ -181,7 +214,7 @@ For an unsuccessful outcome, example request: `{"status":"Cannot ticket","cannot
 - Protect admin endpoints with real login and role checks. Authorize customer and guest booking access; do not expose admin notes or other customers' information.
 - Enforce image type and size limits on the server and store images in managed storage. The current browser rejects inputs over 2 MB and compresses accepted images to at most 1 MB; decide whether the server should preserve those exact limits. Store e-tickets privately with authorized access, not in browser data URLs; the demo accepts PDFs/images up to 2 MB per file.
 - Keep a durable, server-authenticated audit log of ticketing actions, including actor, time, previous and new state and relevant changes, not just client-side state.
-- Automatically initiate a refund when a paid booking is not ticketed by the agreed deadline. Record, retry and reconcile refund outcomes; notify the appropriate people. Deadline and refund terms are still open.
+- Implement the agreed refund policy when ticketing fails or misses its deadline. Record, retry and reconcile refund outcomes and notify the appropriate people; the deadline, eligibility and whether refund initiation is automatic remain open.
 - Handle payment succeeding after a hold expires or ticketing fails: do not claim a ticket was issued; preserve the payment record, prevent overselling and initiate the agreed refund/recovery process. Make payment, booking, ticketing and refund updates resilient to retries and partial failure.
 
 ## 7. Open questions
@@ -192,17 +225,25 @@ For an unsuccessful outcome, example request: `{"status":"Cannot ticket","cannot
 - Who supplies and approves the customer-facing baggage, refund and change wording for each deal?
 - What minimum connection time applies, and does it vary by airport, airline or airport change? The admin demo defaults to 60 minutes; this is not a confirmed business rule.
 - What currency or currencies may deals and payments use? How should NGN prices, decimals, conversion and rounding be displayed? The demo defaults to NGN and Paystack uses NGN.
-- How long do quotes and seat holds last? Are infant passengers counted as seats? Which time zone defines the sales-date boundaries, and what happens at an exact booking cut-off?
+- How long do quotes and seat holds last? Are infant passengers counted as seats? Confirm any exceptions to the chosen Africa/Lagos sales-date boundary and define behavior at an exact booking cut-off.
 - Which ticketing status transitions and corrections are allowed, who may perform them, and what happens if a ticket is issued after the deadline or after refund starts?
 - How should adult price overrides split between base fare and taxes, and should they change child or infant prices? Which price is used for a featured “from” price?
 - How should city searches map to airports, and how should normal supplier results be merged, identified and ranked with deals? How are supplier failures shown?
+- **Hotels:** confirm the earlier-of-24-hours-or-six-hours-before-check-in confirmation deadline and hotel time zone, overdue handling, reopening/correction, room reservation/release, price/tax treatment and refunds if the hotel cannot confirm. Decide whether and how to migrate catalog records.
+- **Packages:** confirm the demo transitions, midnight departure and cancellation-tier boundaries; decide what happens when the departure minimum is not met, how customers are notified, moved or refunded, whether infants take departure seats, and whether roommate matching or a separate single supplement is offered.
+- **Deposits, balances and refunds:** decide full payment when booking after the balance due date, payment and deposit verification, due/overdue notifications, reconciliation, refusal refunds and their timing. Should a coupon reduce the deposit or only the balance? Agree rounding and partial-payment/refund treatment.
+- **Content and launch:** approve publication and deleted-post redirect policy, licensed photos and actual airline terms; decide Umrah scope and rules, and whether Jerusalem/Nazareth offers may be sold after current travel-advisory review.
+- **Retention:** can deals with bookings be deleted, or must they be archived? Agree booking and content retention requirements.
 
 ### Technical decisions (back end developer)
 
 - AirGateway: which airlines accept `contract_id`, `account_id` or `promo_code`? Does `AgencyPresets` show our deals? What do consumer and provider prices mean, including their currencies? How do we access and use the sandbox? What exact error is returned when a price changes?
 - How will guests securely access bookings and documents? What is the e-ticket upload/download API, file policy and retention period?
-- Can deals with bookings be deleted, or must they be archived? What are the final error formats, payment-provider verification flow and reconciliation rules?
+- What are the final error formats, payment-provider verification flow and reconciliation rules? Implement the agreed deal archive and history policy.
 - Should rows-per-page be shared across devices? Should the server retain the demo's 2 MB input and 1 MB compressed image limits? How should ambiguous/nonexistent local times at daylight-saving changes be handled?
+- How will seat/room holds, idempotency, booking updates, coupon reservations/redemptions and usage limits remain atomic across concurrent clients and provider retries? Define abuse limits, ledger reversal and retention, notification delivery, payment/refund reconciliation and authoritative time.
+- How will existing booking records, deal references, local post slug history and images be migrated without loss? Define secure upload, malware/type/size validation, private file access, retention, audit and data-deletion policies.
+- Define server pricing and tax components for hotel/package quotes and authoritative per-deal cost prices for margin protection. Replace copied browser calculations and verify parity at boundaries before switching both clients.
 
 ## 8. Known issues
 
@@ -226,10 +267,13 @@ For an unsuccessful outcome, example request: `{"status":"Cannot ticket","cannot
 - [ ] Add per-deal passenger age bands and infant-seat rules to the Airline Deals model/editor using actual airline rules. Admin and customer 0–1 infant, 2–11 child, 12+ adult and no-seat infant defaults are placeholders; airline rules vary.
 - [ ] Re-run dependency audits in both projects, assess advisory applicability to deployed code and build infrastructure, and resolve or explicitly accept remaining risks before launch.
 - [ ] Inventory and delete the approved seed deals by their internal `isSeed` flag, including the IDs/assets recorded below; preserve real deals, booking history and user data.
+- [ ] Audit demo blog posts and seed coupons (`isSeed`) and remove or explicitly approve them before publishing real content or accepting coupon redemptions.
 - [ ] Remove invented reviews, testimonials, review counts and star ratings or replace them with verified, authorized data. See [the seed plan](docs/SEED_PLAN.md) for the customer-source inventory.
-- [ ] Implement coupons only with authoritative validation; the hard-coded flight and old ordinary-hotel checkout coupon boxes have been removed.
-- [ ] Replace the browser-local coupon demo with authoritative server validation and atomic usage accounting before any real coupon redemption; remove or approve the seeded coupons.
+- [ ] Replace the browser-local coupon demo with authoritative server validation and atomic usage accounting before real redemption; remove or approve the seeded coupons. The old hard-coded coupon boxes were removed.
 - [ ] Inventory and replace remote/hotlinked images with locally saved or project-managed assets whose commercial rights are verified; record source, author and licence for each seed image in `ASSETS.md`.
+- [ ] Review hard-coded flight/search defaults, ordinary flight and package fixtures, indicative prices, static customer booking data and other placeholder values; replace them with authorized, current data. The ordinary checkout hard-coded coupon boxes were removed; do not restore unvalidated discounts.
+- [ ] Replace the identical browser copies of `flightPassengerPricing.ts`, `hotelStayPricing.ts`, `packageDealPricing.ts` and `couponPricing.ts` with authoritative server pricing/validation. Retain parity tests until both clients use server quotes; never trust browser calculations, coupon counts or inventory.
+- [ ] Replace browser-only and in-memory bookings, blog posts, coupons, usage ledgers and admin edits with shared protected persistence, verified payment state and an auditable migration. Customer bookings currently do not reach admin and can disappear on reload.
 - [ ] Confirm no payment secret keys are present in frontend source, build variables, release bundles or deployed configuration. The Paystack public key is intended for the browser; secret keys and payment verification belong on the server. Do not expose secret values in reports.
 - [ ] Keep sanitising blog bodies, including on the back end both on save and on output; verify only approved published content is served.
 - [ ] Seed airline deals use real airline names, but their fare conditions and 7 kg cabin baggage are invented; replace them with the relevant airline's actual terms. The return segments on `deal-lagos-london` and `deal-abuja-dubai` are invented and must be replaced with real schedules.
@@ -247,6 +291,8 @@ Blog seeds are canonical in admin `src/seeds/blogSeeds.ts`; the same copy script
 Run all tests from either project directory with `npm test`; `tsx` is an admin dev dependency as well as a customer dev dependency. Seed parity tests still require the sibling customer repository to compare records and asset bytes; the admin tests do not use its installed dependencies. The customer suite also tests the customer airline search adapter using the customer project's own dependencies.
 
 **Reset local deal data (destructive):** Only after backing up any needed work and confirming the correct browser and app origin, open that app's developer console and remove the desired keys individually: `localStorage.removeItem('aeropoint-airline-deals-v1')`, `localStorage.removeItem('aeropoint-hotel-deals')`, or `localStorage.removeItem('aeropoint-package-deals')`. Reload the app to restore its untouched rolling seeds. This permanently deletes saved edits, user-created records and seed-deletion markers for the selected type in that browser origin. To also delete the new admin-created hotel/package bookings and their actions, remove `aeropoint-admin-created-deal-bookings`. Admin-created flight deals share the managed-bookings key: to delete only those, run `const k = 'aeropoint-managed-bookings'; const b = JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(b.filter(x => !(x.source === 'Admin' && x.dealType === 'flight'))));`. These operations do not reset other apps, origins or unrelated bookings. Never use `localStorage.clear()` for this reset.
+
+**Reset local blog/coupon data (destructive):** After the same backup and origin checks, remove only the required key: `localStorage.removeItem('aeropoint-blog-posts')` or `localStorage.removeItem('aeropoint-blog-categories')` for posts/categories; `localStorage.removeItem('aeropoint-coupons')`, `localStorage.removeItem('aeropoint-coupon-floor')` or `localStorage.removeItem('aeropoint-coupon-bookings')` for coupon records, floor or usage ledger. This deletes the corresponding edits, deletion markers or counts from that origin; reload restores default seeds and floor where applicable. Customer in-memory booking confirmations and original in-memory fixtures are lost when that page/application reloads; this does not remove other persisted records.
 
 Customer fixture IDs retained: hotel `hotel-london` and package `package-zanzibar`. Airline IDs `deal-demo-1`, `deal-demo-2`, `deal-demo-3` map respectively to `deal-london-direct-1`, `deal-london-paris-2`, `deal-london-return-3`; `findAirlineDeal` resolves both forms. Homepage airline cards link to `/flights/search` with `from`, `to`, `depart`, `adults`, optional `return`, and `deal` query parameters; search-result links may also carry `children` and `infants`. The selected deal is rechecked and opens the existing search details modal; an unavailable link shows a customer-safe message. Closing removes `deal` with history replacement. Cards use the first search-eligible departure outside the deal's hourly cutoff, calculated in the departure airport's time zone, and show adult base fare plus taxes; departure-specific prices can differ. The back end must independently validate availability, cutoff and the final fare. When a dedicated airline-deal details page exists, switch cards to it and redirect these query links. Existing ordinary package pages and package-deal pages use different stores: the existing ordinary Zanzibar slug is `zanzibar-white-sands`, while the package-deal ID is `package-zanzibar`. When retiring old pages, redirect the old Zanzibar URL to the deal page and preserve the other legacy routes as appropriate; no old page is removed in this step.
 
@@ -266,13 +312,13 @@ The demo is limited to the three deal checkouts. Ordinary flight, hotel and pack
 
 The server must validate the code, dates in Africa/Lagos, basket, price, floor, tax basis, deal and early-bird compatibility, customer identity and all limits on every use; never trust browser discounts or usage counts. Reserve/redeem atomically with idempotent booking and payment, enforce abuse/rate limits and authenticated identity, and define release/reversal and refund treatment for cancellations, failures and partial payments. The current single NGN floor is merely a minimum payable total: real margin protection needs an authoritative cost price on each deal, to be added with the back end. Flight base and tax are separate, but hotel/package quotes have no separate tax components and their quoted totals are treated as the discountable base. Implement verified tax allocation on the server.
 
-Package percentage deposits are recalculated from the discounted total and fixed deposits are capped at that total; the remaining balance is never negative. **Product question:** should a coupon reduce the deposit, or should it instead reduce the balance? Agree refund, deposit and rounding rules before real payment.
+Package percentage deposits are recalculated from the discounted total and fixed deposits are capped at that total; the remaining balance is never negative. The unresolved deposit policy is grouped under [product-owner decisions](#business-decisions-product-owner).
 
 Retirement candidates include customer `src/pages/HotelDetails.tsx`, `src/pages/HotelCheckout.tsx` and `src/components/HotelDetailsModal.tsx`: their old routes now redirect and no current imports of these files were found. Recheck routes, imports, external links and any other newly unreachable files before removal; preserve shared dependencies still in use. Redirect legacy package slugs to their approved deal replacements when the old package pages are retired: `zanzibar-white-sands` to `package-zanzibar`, `maldives-overwater-retreat` to `seed-package-maldives`, `dubai-luxury-escape` to `seed-package-dubai`, `paris-romantic-getaway` to `seed-package-paris`, `bali-tropics` to `seed-package-bali`, `footsteps-of-christ` to `seed-package-jerusalem`, and `holy-city-discovery` to `seed-package-nazareth`. Review Umrah slugs separately in the Umrah phase; do not silently map them to unrelated deals.
 
 ### Unified Bookings: structure
 
-The admin `/bookings` list reads managed (including airline deal ticketing), legacy mock/override, hotel deal and fictional package deal bookings without moving or deleting records. References in the combined view are source-qualified, and duplicate references within one source are reported rather than silently merged. Flight deal ticketing, hotel confirmation and package fulfilment statuses remain distinct; ordinary booking status and payment status are separate. A Deal label needs an explicit deal ID and type; historical flight deal IDs derive their type from the existing flight booking type. Hotel and package records use `dealId` and `dealType`. Existing flight and hotel fulfilment panels remain in use. Package and hotel records in this admin are in-memory and independent of customer bookings. The back end must assign globally unique references, migrate all records and histories safely, connect the apps, and provide atomic status updates and payment verification.
+The admin `/bookings` list reads managed (including airline deal ticketing), legacy mock/override, hotel deal and fictional package deal bookings without moving or deleting records. References in the combined view are source-qualified, and duplicate references within one source are reported rather than silently merged. Flight deal ticketing, hotel confirmation and package fulfilment statuses remain distinct; ordinary booking status and payment status are separate. A Deal label needs an explicit deal ID and type; historical flight deal IDs derive their type from the existing flight booking type. Hotel and package records use `dealId` and `dealType`. Existing flight and hotel fulfilment panels remain in use. Original hotel/package fixtures are in memory; admin-created hotel/package records persist locally. Neither reaches customer bookings. The back end must assign globally unique references, migrate all records and histories safely, connect the apps, and provide atomic status updates and payment verification.
 
 Old `/bookings/deals` and `/hotels/deal-bookings` list links redirect to the appropriate type filter; their `/:id` links redirect to the corresponding source-qualified detail. Old `/bookings/type/:moduleType` links redirect to the closest type filter. Other legacy booking details, edits and create forms remain available. Real payment handling is not implemented.
 
@@ -282,7 +328,7 @@ The package booking detail records confirmation reference and PDF/image document
 
 The countdown uses the earlier of 24 hours after booking and midnight at the start of departure day in Africa/Lagos, never before booking. The single `balanceDueWindowDays` setting defaults to seven; outstanding amounts become Balance due in that window and Balance overdue after the due date. Deposit unpaid is shown separately where applicable. A balance payment requires a recorded deposit, positive amount no greater than the balance, valid non-future date and method note. Completion requires Paid in full and a Lagos date after return. The original fictional fixtures are lost on reload; new admin-created package bookings and actions persist in this browser only. They do not process or verify money; customer bookings still do not reach the admin.
 
-Product-owner questions: What happens when a booking is made after the balance due date: must full payment be collected at booking? Should package deals include an actual departure time instead of using midnight? Who refunds the deposit when the operator cannot confirm, and how quickly? Also decide deposit verification, due-date notifications, cancellation/refund reconciliation, file security, and authoritative time, snapshots and audit retention before production.
+Unresolved package and payment decisions are grouped by owner in [section 7](#7-open-questions).
 
 ### Create booking from a deal
 
@@ -294,7 +340,7 @@ Flight group pricing uses the standalone passenger function with birth dates at 
 
 `/flights/checkout` uses `deal`, `depart`, optional `return`, `adults`, `children` and `infants` for deal selections; unrelated parameters are removed. Names, birth dates, contacts and prices never enter the URL. It reconstructs the deal and quote on refresh or in a new tab, checks sales/travel dates and the departure cutoff with the existing adapter and cutoff helper, and checks seats for adults and children, not infants. It displays each type's base fare and tax, using the departure-specific adult price from the adapter and the deal's child and infant fares. The quote uses representative ages for the selected categories; actual birth dates at the first departure must match those categories before simulated confirmation. Passenger pricing and its tests are identical copies in both apps until the back end replaces them.
 
-The page re-reads browser deal storage before simulation and rejects changed or unavailable selections. Its confirmation and reference exist only in page memory; no payment is processed and no booking reaches admin. Browser checks do not reserve seats or protect against concurrent bookings. The back end must calculate authoritative fares, age rules, cutoff, availability and taxes, atomically recheck and reserve, validate passengers and contact details, and create a durable booking before handling verified payments. The old flight and ordinary-hotel hard-coded coupon boxes were removed; a future coupon service must validate discounts on the server.
+The page re-reads browser deal storage before simulation and rejects changed or unavailable selections. Its confirmation and reference exist only in page memory; no payment is processed and no booking reaches admin. Browser checks do not reserve seats or protect against concurrent bookings. The back end must calculate authoritative fares, age rules, cutoff, availability and taxes, atomically recheck and reserve, validate passengers and contact details, and create a durable booking before handling verified payments. The old flight and ordinary-hotel hard-coded coupon boxes were removed; the deal checkout coupon is a local demo and needs server validation.
 
 Banners, hero text, FAQs, visa pages, testimonials and informational pages belong to a later content tool, except for the explicit pre-launch safety cleanup. Real shared persistence, inventory and payments require back-end work.
 
@@ -317,7 +363,7 @@ After integration, create complete, eligible deals and test with controlled date
 
 ## Hotel deals: demo and proposed back-end interface
 
-The self-contained hotel deal shape and scheduling rules are in [the hotel/package contract](docs/deals-hotels-packages-contract.md). Admin deals live in browser localStorage; customer search and offers use their own seed copy and storage, not admin edits. Customer bookings and the admin booking queue are independent in-memory records and are lost on reload: a customer request is **not** delivered to the admin queue. No payment is collected and no room is reserved. The hotel catalog and legacy page files remain in place.
+The self-contained hotel deal shape and scheduling rules are in [the hotel/package contract](docs/deals-hotels-packages-contract.md). Admin deals live in browser localStorage; customer search and offers use their own seed copy and storage, not admin edits. Customer bookings are in memory and disappear on reload; admin fixtures and admin-created local records are independent. A customer request is **not** delivered to the admin queue. No payment is collected and no room is reserved. The hotel catalog and legacy page files remain in place.
 
 The hotel landing, homepage hotel cards and search results use eligible deal records. Search filters by actual amenities and the selected stay's average price per room per night (total divided by rooms and nights), and sorts by that same price or name. When results have different currencies, all remain visible sorted by name; the user must select one currency to filter or sort by price, as no exchange rates are available. Search limits match the details flow: 1–30 nights, up to 5 rooms, 10 adults and 6 children. Result and offer links carry the selected dates, guests, room type and meal plan in the details URL, not prices or contact information. Hotel ratings and reviews are not displayed. Legacy `/hotels/details` and `/hotels/checkout` with no hotel ID redirect to search; numeric IDs 1, 2 and 3 map to `hotel-london`, `seed-hotel-paddington` and `seed-hotel-strand`, and unknown IDs redirect with a notice. A future back end must preserve these redirects and implement equivalent availability/filtering and pricing.
 
@@ -357,26 +403,11 @@ Other customer selection/checkout failures are “Some selection details were in
 
 The shared multi-room pricing function permits 1–365 nights, 1–8 rooms, up to 32 adults and 32 children, with at least one adult per room. Customer search, details and checkout apply the narrower limits above. The admin single-room preview uses the pricing function's 365-night limit and room capacity, not the details-page guest/room caps. Per-room quotes are cached only inside one multi-room quote, keyed by adults and children; allocation results are keyed by rooms and remaining adults/children. Both caches are discarded when that quote returns, so changing a deal or dates starts a fresh cache.
 
-Proposed endpoints, not implemented:
-
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /api/hotel-deals/search` | Search eligible deals by destination, dates, guests and rooms; return matching room/meal-plan quotes and availability. |
-| `GET /api/hotel-deals/featured` | Return ordered public featured offers with cover, from-price and a valid suggested stay. |
-| `GET /api/hotel-deals/{id}` | Public deal details, excluding internal notes. |
-| `POST /api/hotel-deals/{id}/quote` | Validate a selected stay and return authoritative per-room nightly breakdown and total. |
-| `POST /api/hotel-deal-bookings` | Revalidate and create a durable Pending confirmation booking from guest details and a current quote, with idempotency. |
-| `GET /api/hotel-deal-bookings/{id}` | Return the authorized customer's booking and confirmation status. |
-| `GET /api/admin/hotel-deals` and `POST /api/admin/hotel-deals` | Paginated/filterable admin listing and creation. |
-| `GET`, `PATCH` and `DELETE /api/admin/hotel-deals/{id}` | Admin detail, updates and deletion subject to history policy; validate activation. |
-| `POST /api/admin/hotel-deal-images` | Validate and store deal photos with durable references. |
-| `GET /api/admin/hotel-deal-bookings` and `GET /api/admin/hotel-deal-bookings/{id}` | Paginated queue and booking detail shared with the customer flow. |
-| `POST /api/admin/hotel-deal-bookings/{id}/vouchers` | Authorized, validated protected voucher upload and retrieval. |
-| `PATCH /api/admin/hotel-deal-bookings/{id}/confirmation` | Record confirmation number and voucher or refusal reason, validate transitions, and append an authenticated audit event. |
+The proposed hotel endpoints are included in [the consolidated endpoint list](#4-consolidated-proposed-endpoint-list).
 
 Use real authentication and authorization for admin and customer access, private document storage, durable audit records and explicit validation/upload errors. The local actor role and voucher data URLs are demo-only. Handle notifications and concurrent updates on the server. Integrate real payment only under a separately agreed flow; demo amount paid is zero and is not evidence of payment.
 
-Product-owner decisions: confirm the demo deadline of the earlier of 24 hours after booking and six hours before check-in, clamped to booking time; define hotel time zone and daylight-saving interpretation; decide what happens when confirmation is overdue, and refund/payment handling when a hotel cannot confirm. Also agree status correction/reopening rules, inventory reservation/release, price/tax treatment and whether existing catalog data must be migrated before removal.
+Unresolved hotel decisions are grouped by owner in [section 7](#7-open-questions).
 
 ## Package deals: admin and proposed back-end interface
 
@@ -386,24 +417,11 @@ The schedule uses fixed departure ranges and weekdays, default seats and sparse 
 
 Pricing returns structured codes `invalid_input`, `offer_unavailable`, `sales_window`, `departure_dates`, `departure_weekdays`, `closed`, `no_seats`, `group_size`, `booking_cutoff`, `room_unavailable`, `room_mix`, `child_age`, `children_per_adult` and `configuration`, with a readable message and date/limit where relevant. A configuration problem returns the customer-safe message “This offer is not available for your selection.”; its `detail` is for admin and server logs only. Server validation and quote calculation must reproduce these rules, apply exception precedence, enforce actual remaining seats and departure-wide group limits, reprice on booking, snapshot terms, and prevent concurrent overselling. The current quote checks only the selected group; it does not reserve or deduct seats.
 
-Proposed endpoints, not implemented:
-
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /api/admin/package-deals` and `POST /api/admin/package-deals` | Filter/paginate and create self-contained deals. |
-| `GET`, `PATCH` and `DELETE /api/admin/package-deals/{id}` | Read, validate/update, and delete or archive under the agreed history policy. |
-| `POST /api/admin/package-deal-images` | Validate and store photos with durable references. |
-| `GET /api/package-deals/search`, `GET /api/package-deals/featured`, `GET /api/package-deals/{id}` | Search, featured offers and public details. |
-| `POST /api/package-deals/{id}/quote` | Validate departure, allocation, seats and current pricing. |
-| `POST /api/package-deal-bookings` | Atomically recheck and create an idempotent booking. |
-| `GET /api/package-deal-bookings/{id}` | Authorized customer booking status. |
-| Unified admin booking list/detail and package fulfilment endpoints (to be agreed) | Combined list and audited, type-specific status transitions; no separate package queue. |
-
-Open business and technical decisions: what happens when a departure does not reach its minimum by the decision deadline (cancel, move, notify and refund); refund eligibility and timing; how deposit and balance payments, due dates, overdue balances and reconciliation are handled; whether roommate matching is offered and how it affects full-room allocation; whether a single supplement is separate from or represented by the single-room price; whether infants count as departure seats and against group limits; cancellation-tier boundary semantics, currency rounding, inventory holds, departure time zones and notifications. Confirm the demo package-booking transitions and define archive/history policy before integration. No current preview amount represents payment.
+The proposed package endpoints are included in [the consolidated endpoint list](#4-consolidated-proposed-endpoint-list); unresolved decisions are grouped by owner in [section 7](#7-open-questions). No current preview amount represents payment.
 
 ### Package deal search and checkout
 
-Customer search uses `destination`, `departure` and `travellers` (1–10 adults) in `/packages`; legacy package cards remain unchanged. Deal cards require a valid quote for the date and group; without a date they use an available departure. Child ages and room allocation are chosen on the details page. The unified admin Bookings list includes fictional, read-only package bookings; package fulfilment is still pending. The two apps still do not share deal or booking data.
+Customer search uses `destination`, `departure` and `travellers` (1–10 adults) in `/packages`; legacy package cards remain unchanged. Deal cards require a valid quote for the date and group; without a date they use an available departure. Child ages and room allocation are chosen on the details page. The unified admin Bookings list includes fictional package bookings with demo fulfilment actions; the two apps do not share deal or booking data.
 
 Selection URL parameters are `departure` (YYYY-MM-DD), `adults`, `childAges`, `rooms`, and `alloc`; never include prices, names or contact details. Adults are 1–10, children 0–6, ages 0–120, rooms 1–10 and only offered room types. The departure must be today or later, scheduled, open, have seats, and be within the sales window and booking cutoff. `rooms` groups counts, e.g. `twin-1,single-1`; `alloc` gives each room's adults (`a`), place-occupying children (`c`) and, if present, non-occupying children (`i`), e.g. `a2i1,a1c1`. Entries follow the encoded room order; `childAges` is in room order and is matched by occupancy category. A link omitting `i` places non-occupying children in the first room. Invalid or missing allocation is replaced by a suggested valid one when possible, with a visible message; if none fits, the customer must adjust the selection. Other invalid values fall back with a notice. The page strips unrelated parameters and reprices after refresh, Back and new-tab navigation.
 

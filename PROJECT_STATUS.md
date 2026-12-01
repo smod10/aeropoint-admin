@@ -1,15 +1,21 @@
 # Aeropoint: project status
 
 ## What we're building
-A flight booking platform with a customer website (React, repo: C:\Users\USER\Desktop\aeropoint-express) and an admin dashboard (React, path: C:\Users\USER\Desktop\aeropoint-admin). Flights come from GDS/API modules (Amadeus, AirGateway). There is no back end yet. This work is front end only, to check the two apps line up and to prepare a handover for a back end developer.
+A travel platform with a customer website (React, repo: C:\Users\USER\Desktop\aeropoint-express) and an admin dashboard (React, path: C:\Users\USER\Desktop\aeropoint-admin). Airline, hotel and package deals, unified bookings, blog and coupons are front-end demos; GDS/API modules exist, but there is no shared back end for these features.
+
+## Final handover state
+- The admin manages airline, hotel and package deals, a unified Bookings page with demo fulfilment, blog posts and coupons. Customer search, offers and deal checkouts use their own seed/storage copies. Customer bookings, admin changes, posts and coupon usage are not shared between apps; no real deal payment, inventory hold, ticket or refund is processed.
+- Open: Umrah deals and their product rules; rights-verified real local photos and removal of placeholders/hotlinks; impact assessment, redirects and explicit approval before retiring old hotel/catalog, tour/Umrah editor and customer AdminTours pages; and the shared back end for authentication, authoritative pricing/inventory, bookings, payments, refunds, blog and coupons.
+- See [HANDOVER.md](HANDOVER.md) for the consolidated pre-launch checklist, proposed endpoint inventory, server rules, owner-grouped decisions, local reset instructions and test commands. Content tools for banners, FAQs, visa pages and other information remain later scope.
+- The entries below are chronological history; later steps and this final summary supersede earlier "pending" or "static" descriptions.
 
 ## Key decisions
-- We create our own airline deals in the admin ("Airline Deals"), separate from the Markup & Tax config. The intended integration is for deals to appear in customer search like normal flights (source = DIRECT, "Special offer" label) and in a homepage offers slider. Today search uses separate deal fixtures and the slider is static.
-- Bookings on deals are ticketed manually from the admin (status "Pending ticketing"), not through a GDS API.
+- We create our own airline deals in the admin ("Airline Deals"), separate from the Markup & Tax config. Customer search and the merged homepage offers section use independent customer seed/storage data, not admin edits.
+- Airline deal bookings use manual admin ticketing (status "Pending ticketing"), not a GDS API; hotel and package deals use their own confirmation flows.
 - Markup & Tax keeps only the default markup (B2C only, B2B removed), base currency (NGN) and tax. Nothing about airline deals there.
 - Deals are built from journeys and segments (for connecting flights). Stops, total time and layovers are calculated, never typed.
-- Schedule uses defaults plus exceptions, not a per-day table. Seats are tracked per departure date.
-- No hardcoded baggage or refund text. Only show what a deal provides. A deal can only be Active when image, baggage, passenger fares and fare conditions are filled in.
+- Schedule uses defaults plus exceptions, not a per-day table. Departure availability is demo data; authoritative inventory and reservations belong on the server.
+- Display baggage and refund text from each deal. A flight deal can only be Active when image, baggage, passenger fares and fare conditions are filled in; seed terms are placeholders and must be replaced before launch.
 - Payment and seat logic are left to the back end (server-side payment confirmation, seat holds, and price and seat re-checks).
 - No mock API server and no import feature. No CSV export.
 
